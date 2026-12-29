@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         header.setBackgroundColor(0xFF0B1220);
         FrameLayout.LayoutParams hlp=new FrameLayout.LayoutParams(-1,dp(88));
         hlp.gravity=Gravity.TOP;
-        frame.addView(header,hlp);
+        header.setElevation(dp(12));
         status=new TextView(this); status.setText(statusText());
         status.setTextColor(MUT); status.setTextSize(13);
         if(uiFont()!=null)status.setTypeface(uiFont());
@@ -130,6 +130,9 @@ public class MainActivity extends Activity {
         root.addView(listBox);
         sv.addView(root,new FrameLayout.LayoutParams(-1,-2));
         frame.addView(sv,new FrameLayout.LayoutParams(-1,-1));
+        // سربرگ بعد از اسکرول اضافه می‌شود تا روی آن باشد و کلیک دکمه زبان برسد؛
+        // قبلاً اسکرول تمام‌صفحه روی سربرگ بود و لمس دکمه زبان را می‌خورد.
+        frame.addView(header,hlp);
         // نوار ضبط ثابت پایین صفحه، در محدوده شست
         LinearLayout bar=new LinearLayout(this); bar.setOrientation(LinearLayout.VERTICAL);
         bar.setLayoutDirection(dir);
