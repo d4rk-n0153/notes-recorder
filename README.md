@@ -1,23 +1,43 @@
 # نوت ریکوردر (Note Recorder)
 
-اپ اندرویدی تبدیل صدا به متن فارسی، کاملاً آفلاین و روی خود گوشی. ویس ضبط می‌کنی یا فایل صوتی می‌دی، متن فارسی تحویل می‌گیری؛ صدا ذخیره نمی‌شود، فقط متن به‌صورت نوت می‌ماند.
+[راهنمای فارسی](#راهنمای-فارسی) · [English guide](#english-guide)
 
-## قابلیت‌ها
+---
 
-- ضبط صدا و تبدیل آفلاین به متن فارسی با مدل [TinyASR](https://github.com/dkaraush/tinyasr)
-- تبدیل فایل صوتی (mp3، m4a، aac، ogg/opus، wav) به متن، با نمایش پیشرفت و دکمه لغو
-- ذخیره نوت داخل اپ: فهرست، ویرایش، حذف
-- ارسال نوت با منوی اشتراک اندروید به اپ نوت گوشی یا مسنجرها، و دکمه کپی
-- رابط دوزبانه فارسی (راست‌به‌چپ، فونت وزیرمتن) و انگلیسی (چپ‌به‌راست) با دکمه تغییر زبان
-- تم دارک، حداقل اندروید ۸، معماری arm64
+<a id="راهنمای-فارسی"></a>
 
-## نصب
+## راهنمای فارسی
 
-فایل APK را روی گوشی باز کن، اجازه «نصب از منبع ناشناس» بده و موقع اولین ضبط اجازه میکروفون را تأیید کن. اولین اجرا چند ثانیه طول می‌کشد چون مدل لود می‌شود.
+اپ اندرویدی تبدیل صدا به متن فارسی، کاملاً آفلاین و روی خود گوشی. ویس ضبط می‌کنی یا فایل صوتی می‌دی، متن فارسی تحویل می‌گیری؛ صدا ذخیره نمی‌شود، فقط متن به‌صورت نوت می‌ماند. بدون اینترنت، بدون حساب کاربری، بدون ارسال صدا به سرور.
 
-## ساخت از سورس
+### قابلیت‌ها
 
-پیش‌نیازها: JDK 17، Android SDK (platform 34 و build-tools 34.0.0)، NDK، Rust با تارگت `aarch64-linux-android` و سورس TinyASR.
+- ضبط صدا و تبدیل آفلاین به متن فارسی با مدل [TinyASR](https://github.com/dkaraush/tinyasr) (مدل فارسی حدود ۳۵ مگابایت)
+- تبدیل فایل صوتی به متن: فرمت‌های رایج مثل mp3، ‏m4a، ‏aac، ‏ogg/opus و wav؛ فایل‌های بلند تکه‌تکه تبدیل می‌شوند و نمایش پیشرفت و دکمه لغو دارند
+- ذخیره نوت داخل اپ: فهرست نوت‌ها، ویرایش و حذف
+- ارسال نوت با منوی اشتراک اندروید به اپ نوت گوشی یا مسنجرها، به‌علاوه دکمه کپی
+- رابط دوزبانه: فارسی راست‌به‌چپ با فونت وزیرمتن و انگلیسی چپ‌به‌راست، با دکمه تغییر زبان بالای صفحه؛ انتخاب زبان ذخیره می‌ماند
+- تم دارک، حداقل اندروید ۸، معماری arm64 (تقریباً همه گوشی‌های امروزی)
+
+### نصب فایل APK
+
+1. فایل APK را روی گوشی باز کن.
+2. اگر اندروید هشدار «نصب از منبع ناشناس» داد، اجازه نصب بده.
+3. موقع اولین ضبط، اجازه میکروفون را تأیید کن.
+4. اولین اجرا چند ثانیه طول می‌کشد چون مدل فارسی لود می‌شود؛ اجراهای بعدی سریع‌ترند.
+5. نصب نسخه جدید روی نسخه قبلی بدون حذف انجام می‌شود و نوت‌ها می‌مانند.
+
+### طرز استفاده
+
+- **ضبط صدا:** دکمه دایره‌ای بزرگ وسط صفحه را بزن و حرف بزن؛ دوباره بزن تا ضبط تمام شود. متن فارسی ساخته و به‌صورت نوت ذخیره می‌شود. صدای ضبط‌شده نگه داشته نمی‌شود.
+- **تبدیل فایل صوتی:** دکمه «تبدیل فایل صوتی» زیر دکمه ضبط را بزن و فایل را از فایل‌پیکر گوشی انتخاب کن. پیشرفت تبدیل با درصد نشان داده می‌شود و هر وقت خواستی می‌توانی لغوش کنی. متن نهایی مثل نوت‌های ضبطی ذخیره می‌شود.
+- **نوت‌ها:** متن‌ها در فهرست پایین صفحه می‌آیند. روی هر نوت می‌توانی ویرایش یا حذف کنی.
+- **ارسال و کپی:** دکمه «ارسال / نوت گوشی» منوی اشتراک اندروید را باز می‌کند؛ از آنجا متن را به اپ نوت گوشی، تلگرام، واتس‌اپ یا هر مسنجر دیگری بفرست. دکمه کپی هم متن را در حافظه گوشی می‌گذارد.
+- **تغییر زبان:** دکمه بالای صفحه («EN» در حالت فارسی و «فارسی» در حالت انگلیسی) کل رابط را بین فارسی و انگلیسی سوییچ می‌کند و جهت صفحه هم عوض می‌شود. متن خود نوت‌ها دست نمی‌خورد.
+
+### ساخت از سورس
+
+پیش‌نیازها: JDK 17، ‏Android SDK (پلتفرم 34 و build-tools نسخه 34.0.0)، ‏NDK، ‏Rust با تارگت `aarch64-linux-android` و سورس TinyASR.
 
 ```bash
 # ۱) TinyASR را برای اندروید بساز
@@ -34,50 +54,66 @@ TINYASR_DIR=../tinyasr ANDROID_SDK_ROOT=/path/to/android-sdk ./build.sh
 # خروجی: build/note-recorder.apk
 ```
 
-مدل فارسی (`fa.tzf`) و VAD (`silero_vad.onnx`) در گیت نیستند؛ `build.sh` آن‌ها را از [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) می‌گیرد.
+مدل فارسی (`fa.tzf`)، مدل تشخیص فعالیت صدا (`silero_vad.onnx`) و فونت وزیرمتن در گیت نیستند؛ `build.sh` آن‌ها را هنگام ساخت دانلود می‌کند، مدل‌ها از [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
 
-## مجوز
+### مجوز و انتساب
 
-GPL-3.0-or-later — نگاه کن به [LICENSE](LICENSE). موتور تشخیص گفتار و مدل‌ها از پروژه TinyASR هستند: کد از [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) و مدل‌ها از [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)، هر دو با مجوز GPL-3.0-or-later. تشخیص فعالیت صدا با Silero VAD (MIT) و فونت وزیرمتن (OFL).
+GPL-3.0-or-later — نگاه کن به [LICENSE](LICENSE). موتور تشخیص گفتار و مدل‌ها از پروژه TinyASR هستند: کد از [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) و مدل‌ها از [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)، هر دو با مجوز GPL-3.0-or-later. تشخیص فعالیت صدا با Silero VAD (مجوز MIT) و فونت وزیرمتن (مجوز OFL) انجام می‌شود.
 
 ---
 
-# Note Recorder
+<a id="english-guide"></a>
 
-An Android app that turns Persian speech into text, fully offline and on-device. Record your voice or pick an audio file and get Persian text back; audio is never saved, only the text stays as a note.
+## English guide
 
-## Features
+An Android app that turns Persian speech into text, fully offline and on-device. Record your voice or pick an audio file and get Persian text back; audio is never saved, only the text stays as a note. No internet, no account, no audio sent to any server.
 
-- Voice recording with offline Persian transcription via [TinyASR](https://github.com/dkaraush/tinyasr)
-- Audio-file transcription (mp3, m4a, aac, ogg/opus, wav) with progress and cancel
-- In-app notes: list, edit, delete
-- Share notes to your phone's Notes app or messengers via the Android share sheet, plus copy
-- Bilingual UI: Persian (RTL, Vazirmatn font) and English (LTR) with a language toggle
-- Dark theme, Android 8+, arm64
+### Features
 
-## Install
+- Voice recording with offline Persian transcription via [TinyASR](https://github.com/dkaraush/tinyasr) (Persian model, about 35 MB)
+- Audio-file transcription: common formats such as mp3, m4a, aac, ogg/opus and wav; long files are processed in chunks with a progress indicator and a cancel button
+- In-app notes: list, edit and delete
+- Share notes to your phone's Notes app or messengers via the Android share sheet, plus a copy button
+- Bilingual UI: Persian RTL with the Vazirmatn font and English LTR, switched with a language toggle at the top; your choice is remembered
+- Dark theme, Android 8+, arm64 (nearly all modern phones)
 
-Open the APK on your phone, allow "install from unknown sources", and grant microphone permission on first recording. First launch takes a few seconds while the model loads.
+### Installing the APK
 
-## Build
+1. Open the APK file on your phone.
+2. If Android warns about installing from an unknown source, allow the install.
+3. Grant microphone permission on your first recording.
+4. The first launch takes a few seconds while the Persian model loads; later launches are faster.
+5. Installing a newer version over the old one keeps your notes.
+
+### Usage
+
+- **Record:** tap the big round button in the middle of the screen and speak; tap again to stop. The Persian text is created and saved as a note. The recorded audio itself is not kept.
+- **Transcribe a file:** tap "Transcribe audio file" under the record button and pick a file with the system file picker. Progress is shown as a percentage and you can cancel at any time. The resulting text is saved like a recorded note.
+- **Notes:** your texts appear in the list below; each note can be edited or deleted.
+- **Share and copy:** the share button opens the Android share sheet, so you can send the text to your phone's Notes app, Telegram, WhatsApp or any other messenger. The copy button puts the text on the clipboard.
+- **Language toggle:** the button at the top ("EN" in Persian mode, "فارسی" in English mode) switches the whole interface between Persian and English, including layout direction. Your note contents are untouched.
+
+### Build from source
 
 Prerequisites: JDK 17, Android SDK (platform 34, build-tools 34.0.0), NDK, Rust with the `aarch64-linux-android` target, and the TinyASR source.
 
 ```bash
+# 1) Build TinyASR for Android
 git clone https://github.com/dkaraush/tinyasr.git
 cd tinyasr
 rustup target add aarch64-linux-android
 cargo build --release --features c-api --target aarch64-linux-android
 cd ..
 
+# 2) Build the app (models are downloaded automatically from HuggingFace)
 git clone https://github.com/d4rk-n0153/notes-recorder.git
 cd notes-recorder
 TINYASR_DIR=../tinyasr ANDROID_SDK_ROOT=/path/to/android-sdk ./build.sh
 # output: build/note-recorder.apk
 ```
 
-The Persian model (`fa.tzf`) and VAD (`silero_vad.onnx`) are not in git; `build.sh` fetches them from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
+The Persian model (`fa.tzf`), the voice-activity model (`silero_vad.onnx`) and the Vazirmatn font are not in git; `build.sh` downloads them at build time, models from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
 
-## License
+### License and attribution
 
-GPL-3.0-or-later — see [LICENSE](LICENSE). Speech engine and models come from TinyASR: code from [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr), models from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), both GPL-3.0-or-later. Voice activity detection uses Silero VAD (MIT); font is Vazirmatn (OFL).
+GPL-3.0-or-later — see [LICENSE](LICENSE). The speech engine and models come from TinyASR: code from [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) and models from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), both GPL-3.0-or-later. Voice activity detection uses Silero VAD (MIT); the font is Vazirmatn (OFL).
