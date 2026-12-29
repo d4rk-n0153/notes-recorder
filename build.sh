@@ -31,26 +31,16 @@ if [ ! -f build-deps/onnxruntime/classes.jar ]; then
   curl -fL "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VER/onnxruntime-android-$ORT_VER.aar" -o build-deps/ort.aar
   (cd build-deps/onnxruntime && unzip -oq ../ort.aar classes.jar 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*')
 fi
-# Argos translation models fa<->en bundled (offline from start); other languages downloadable in-app
-for pair in fa_en en_fa; do
-  if [ ! -f assets/argos/$pair/model/model.bin ]; then
-    mkdir -p assets/argos/$pair/model build-deps/argos
-    curl -fL "https://argos-net.com/v1/translate-${pair}-1_5.argosmodel" -o build-deps/argos/$pair.argosmodel
-    (cd build-deps/argos && unzip -oq $pair.argosmodel)
-    cp build-deps/argos/translate-${pair}-1_5/sentencepiece.model assets/argos/$pair/
-    cp build-deps/argos/translate-${pair}-1_5/model/model.bin build-deps/argos/translate-${pair}-1_5/model/shared_vocabulary.txt assets/argos/$pair/model/
-  fi
-done
-# CTranslate2 + SentencePiece native libs (built once, cached in build-deps)
-if [ ! -f build-deps/ct2-build-arm64/libctranslate2.a ] || [ ! -f build-deps/ct2-build-armv7/libctranslate2.a ]; then
-  bash build-native.sh
-fi
+# ML Kit Translate deps (AAR/JAR from Google Maven, no Gradle)
+if [ ! -f build-deps/mlkit/packages.txt ]; then python3 tools/fetch_mlkit.py; fi
 [ -f assets/Vazirmatn.ttf ] || curl -fL "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" -o assets/Vazirmatn.ttf
 TINYASR=${TINYASR_DIR:-$HOME/workspace/tools/tinyasr}
 for t in aarch64-linux-android armv7-linux-androideabi; do
   [ -f "$TINYASR/target/$t/release/libtinyasr.a" ] || { echo "libtinyasr.a for $t not found under $TINYASR — build TinyASR first (see README)"; exit 1; }
 done
-rm -rf build lib && mkdir -p build/classes build/dex lib/arm64-v8a lib/armeabi-v7a
+cp build/AndroidManifest.xml /tmp/nr-manifest.xml 2>/dev/null || python3 tools/fetch_mlkit.py && cp build/AndroidManifest.xml /tmp/nr-manifest.xml
+rm -rf build lib && mkdir -p build && cp /tmp/nr-manifest.xml build/AndroidManifest.xml
+mkdir -p build/classes build/dex lib/arm64-v8a lib/armeabi-v7a
 # native (both ABIs)
 $NDK/aarch64-linux-android26-clang -O2 -fPIC -shared -I$TINYASR/include \
   jni/voicenote.c $TINYASR/target/aarch64-linux-android/release/libtinyasr.a \
@@ -59,17 +49,24 @@ $NDK/armv7a-linux-androideabi26-clang -O2 -fPIC -shared -I$TINYASR/include \
   jni/voicenote.c $TINYASR/target/armv7-linux-androideabi/release/libtinyasr.a \
   -o lib/armeabi-v7a/libvoicenote.so -lm -ldl -llog
 $NDK/llvm-strip lib/arm64-v8a/libvoicenote.so lib/armeabi-v7a/libvoicenote.so
-# translation JNI (Argos via CTranslate2 + SentencePiece), both ABIs
-$NDK/aarch64-linux-android26-clang++ -O2 -fPIC -shared -std=c++17 -Ibuild-deps/ct2-src/include -Ibuild-deps/sp-src/src jni/translate.cpp -Wl,--start-group build-deps/ct2-build-arm64/libctranslate2.a build-deps/sp-build-arm64/src/libsentencepiece.a $(find build-deps/ct2-build-arm64/third_party -name '*.a') -Wl,--end-group -o lib/arm64-v8a/libtranslate.so -llog -lm -ldl -fopenmp
-$NDK/armv7a-linux-androideabi26-clang++ -O2 -fPIC -shared -std=c++17 -Ibuild-deps/ct2-src/include -Ibuild-deps/sp-src/src jni/translate.cpp -Wl,--start-group build-deps/ct2-build-armv7/libctranslate2.a build-deps/sp-build-armv7/src/libsentencepiece.a $(find build-deps/ct2-build-armv7/third_party -name '*.a') -Wl,--end-group -o lib/armeabi-v7a/libtranslate.so -llog -lm -ldl -fopenmp
-$NDK/llvm-strip lib/arm64-v8a/libtranslate.so lib/armeabi-v7a/libtranslate.so
 cp build-deps/onnxruntime/jni/arm64-v8a/libonnxruntime*.so lib/arm64-v8a/
 cp build-deps/onnxruntime/jni/armeabi-v7a/libonnxruntime*.so lib/armeabi-v7a/
 # java
-javac -encoding UTF-8 -source 17 -target 17 -classpath $ANDROID_JAR:build-deps/onnxruntime/classes.jar \
-  -d build/classes $(find src -name '*.java')
+MLKIT_CP=$(ls build-deps/mlkit/jars/*.jar | tr '\n' ':')
+# compile library resources + generate R classes
+mkdir -p build/res-compiled build/rjava
+RES_ZIPS=""
+for d in build-deps/mlkit/res/*/; do
+  n=$(basename $d); $BT/aapt2 compile --dir "$d" -o build/res-compiled/$n.zip && RES_ZIPS="$RES_ZIPS build/res-compiled/$n.zip"
+done
+$BT/aapt2 compile --dir res -o build/res-compiled/app.zip
+$BT/aapt2 link -o build/res-only.apk -I $ANDROID_JAR --manifest build/AndroidManifest.xml \
+  --min-sdk-version 26 --target-sdk-version 34 --java build/rjava \
+  --extra-packages "$(cat build-deps/mlkit/packages.txt)" build/res-compiled/app.zip $RES_ZIPS
+javac -encoding UTF-8 -source 17 -target 17 -classpath $ANDROID_JAR:build-deps/onnxruntime/classes.jar:$MLKIT_CP \
+  -d build/classes $(find src build/rjava -name '*.java')
 $BT/d8 --lib $ANDROID_JAR --min-api 26 --output build/dex \
-  $(find build/classes -name '*.class') build-deps/onnxruntime/classes.jar
+  $(find build/classes -name '*.class') build-deps/onnxruntime/classes.jar build-deps/mlkit/jars/*.jar
 if [ ! -f debug.keystore ]; then
   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
@@ -78,11 +75,12 @@ fi
 # three APK variants: universal (both ABIs), arm64-v8a only, armeabi-v7a only
 make_apk() {  # $1 = output name, rest = lib dirs to include
   local out=$1; shift
-  $BT/aapt2 compile --dir res -o build/res.zip
+  rm -rf build/assets && mkdir -p build/assets
+  for f in assets/*; do [ "$(basename $f)" = argos ] || cp -r "$f" build/assets/; done
   $BT/aapt2 link -o build/app-unsigned.apk -I $ANDROID_JAR \
-    --manifest AndroidManifest.xml -A assets --min-sdk-version 26 --target-sdk-version 34 \
-    build/res.zip
-  (cd build/dex && zip -q ../app-unsigned.apk classes.dex)
+    --manifest build/AndroidManifest.xml -A build/assets --min-sdk-version 26 --target-sdk-version 34 \
+    build/res-compiled/app.zip $RES_ZIPS
+  (cd build/dex && zip -q ../app-unsigned.apk classes*.dex)
   zip -q -r build/app-unsigned.apk "$@"
   $BT/zipalign -f -p 4 build/app-unsigned.apk build/app-aligned.apk
   $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \

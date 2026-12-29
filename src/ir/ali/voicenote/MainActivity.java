@@ -888,7 +888,6 @@ public class MainActivity extends Activity {
     // ترجمه متن نهایی: اصل + ترجمه زیرش، برچسب گوینده حفظ می‌شود
     String maybeTranslate(String text){
         try{
-            translator.ensureBundled();
             StringBuilder out=new StringBuilder();
             for(String line:text.split("\n")){
                 if(out.length()>0)out.append("\n");
@@ -916,61 +915,39 @@ public class MainActivity extends Activity {
             });
         }).start();
     }
-    // مدیریت زبان‌های ترجمه: فارسی↔انگلیسی همراه برنامه؛ بقیه دانلودی از آرگوس
+    // انتخاب زبان مقصد از زبان‌های ML Kit؛ مدل بار اول دانلود، بعد آفلاین
     void showLanguagePacks(){
-        ProgressDialog pd=new ProgressDialog(this);
-        pd.setMessage(s("در حال گرفتن فهرست زبان‌ها…","Fetching language list…"));
-        pd.setCancelable(true); pd.show();
-        new Thread(()->{
-            try{
-                JSONArray index=translator.fetchIndex();
-                java.util.List<JSONObject> pkgs=new java.util.ArrayList<>();
-                for(int i=0;i<index.length();i++){
-                    JSONObject o=index.getJSONObject(i);
-                    String f=o.optString("from_code"),to=o.optString("to_code");
-                    if(f.equals("fa")||to.equals("fa")||f.equals("en")||to.equals("en"))pkgs.add(o);
-                }
-                runOnUiThread(()->{
-                    pd.dismiss();
-                    String[] labels=new String[pkgs.size()];
-                    for(int i=0;i<pkgs.size();i++){
-                        JSONObject o=pkgs.get(i);
-                        boolean inst=translator.installed(o.optString("from_code"),o.optString("to_code"))
-                            ||(o.optString("from_code").equals("fa")&&o.optString("to_code").equals("en"))
-                            ||(o.optString("from_code").equals("en")&&o.optString("to_code").equals("fa"));
-                        labels[i]=(inst?"✓ ":"⬇ ")+o.optString("from_name")+" ← "+o.optString("to_name");
+        java.util.List<String> langs=new java.util.ArrayList<>(Translator.allLanguages());
+        langs.remove("fa");
+        java.util.Collections.sort(langs,(a,b)->new Locale(a).getDisplayLanguage(new Locale(en?"en":"fa"))
+            .compareTo(new Locale(b).getDisplayLanguage(new Locale(en?"en":"fa"))));
+        String[] labels=new String[langs.size()];
+        for(int i=0;i<langs.size();i++){
+            String code=langs.get(i);
+            labels[i]=(code.equals(targetLang)?"● ":"")+new Locale(code).getDisplayLanguage(new Locale(en?"en":"fa"))
+                +" ("+code+")";
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(s("زبان مقصد ترجمه (مدل ~۳۰ مگ، بار اول دانلود)","Translation target (model ~30MB, first-time download)"))
+            .setItems(labels,(d,w)->{
+                String code=langs.get(w);
+                targetLang=code;
+                getSharedPreferences("settings",MODE_PRIVATE).edit().putString("targetLang",code).apply();
+                ProgressDialog dl=new ProgressDialog(this);
+                dl.setMessage(s("در حال دانلود مدل زبان… (فقط بار اول، بعد آفلاین)","Downloading language model… (first time only, offline after)"));
+                dl.setCancelable(false); dl.show();
+                new Thread(()->{
+                    try{
+                        translator.ensureModel("fa");
+                        translator.ensureModel(code);
+                        translator.ensureModel("en");
+                        runOnUiThread(()->{dl.dismiss();
+                            Toast.makeText(this,s("مدل زبان آماده شد ✓ ترجمه آفلاین است","Language model ready ✓ offline now"),Toast.LENGTH_LONG).show();});
+                    }catch(Exception e){
+                        runOnUiThread(()->{dl.dismiss();
+                            Toast.makeText(this,s("دانلود مدل نشد (اینترنت؟): ","Model download failed: ")+e.getMessage(),Toast.LENGTH_LONG).show();});
                     }
-                    new AlertDialog.Builder(this)
-                        .setTitle(s("زبان‌های ترجمه (فارسی↔انگلیسی همراه برنامه)","Translation languages (fa↔en bundled)"))
-                        .setItems(labels,(d,w)->{
-                            JSONObject o=pkgs.get(w);
-                            String f=o.optString("from_code"),to=o.optString("to_code");
-                            if(translator.installed(f,to)||(f.equals("fa")&&to.equals("en"))||(f.equals("en")&&to.equals("fa"))){
-                                if(f.equals("fa")){targetLang=to;
-                                    getSharedPreferences("settings",MODE_PRIVATE).edit().putString("targetLang",to).apply();
-                                    Toast.makeText(this,s("زبان مقصد: ","Target: ")+o.optString("to_name"),Toast.LENGTH_SHORT).show();}
-                                return;
-                            }
-                            ProgressDialog dl=new ProgressDialog(this);
-                            dl.setTitle(s("دانلود زبان","Downloading language"));
-                            dl.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);dl.setMax(100);
-                            dl.setCancelable(false);dl.show();
-                            new Thread(()->{
-                                try{
-                                    translator.downloadPack(o,pct->runOnUiThread(()->dl.setProgress(pct)));
-                                    runOnUiThread(()->{dl.dismiss();
-                                        Toast.makeText(this,s("زبان اضافه شد ✓","Language added ✓"),Toast.LENGTH_SHORT).show();});
-                                }catch(Exception e){
-                                    runOnUiThread(()->{dl.dismiss();
-                                        Toast.makeText(this,s("دانلود نشد: ","Download failed: ")+e.getMessage(),Toast.LENGTH_LONG).show();});
-                                }
-                            }).start();
-                        }).setNegativeButton(s("بستن","Close"),null).show();
-                });
-            }catch(Exception e){
-                runOnUiThread(()->{pd.dismiss();
-                    Toast.makeText(this,s("فهرست زبان‌ها نیامد (اینترنت؟): ","Could not fetch list: ")+e.getMessage(),Toast.LENGTH_LONG).show();});
-            }
-        }).start();
+                }).start();
+            }).setNegativeButton(s("بستن","Close"),null).show();
     }
 }
