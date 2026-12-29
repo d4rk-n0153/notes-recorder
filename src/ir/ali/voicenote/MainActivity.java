@@ -86,14 +86,15 @@ public class MainActivity extends Activity {
     void buildUi(){
         int dir=en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL;
         getWindow().getDecorView().setLayoutDirection(dir);
-        FrameLayout frame=new FrameLayout(this);
+        LinearLayout frame=new LinearLayout(this);
+        frame.setOrientation(LinearLayout.VERTICAL);
         frame.setBackground(grad(0xFF0B1220,0xFF101B31,0));
         frame.setLayoutDirection(dir);
         ScrollView sv=new ScrollView(this);
         sv.setLayoutDirection(dir);
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(dir);
-        root.setPadding(dp(20),dp(28),dp(20),dp(350));
+        root.setPadding(dp(20),dp(28),dp(20),dp(20));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(dir); header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=new TextView(this); title.setText(s("نوت ریکوردر","Note Recorder"));
@@ -122,7 +123,7 @@ public class MainActivity extends Activity {
         listBox.setLayoutDirection(dir);
         root.addView(listBox);
         sv.addView(root);
-        frame.addView(sv,new FrameLayout.LayoutParams(-1,-1));
+        frame.addView(sv,new LinearLayout.LayoutParams(-1,0,1f));
         // نوار ضبط ثابت پایین صفحه، در محدوده شست
         LinearLayout bar=new LinearLayout(this); bar.setOrientation(LinearLayout.VERTICAL);
         bar.setLayoutDirection(dir);
@@ -179,8 +180,8 @@ public class MainActivity extends Activity {
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
         row.addView(spacer);
         bar.addView(row);
-        FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
-        blp.setMargins(dp(12),0,dp(12),dp(12));
+        LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2);
+        blp.setMargins(dp(12),dp(6),dp(12),dp(12));
         frame.addView(bar,blp);
         setContentView(frame);
         renderNotes();
