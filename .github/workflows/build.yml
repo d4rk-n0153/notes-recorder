@@ -56,7 +56,7 @@ jobs:
       - name: Build APKs (universal, arm64-v8a, armeabi-v7a)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zip > /dev/null
-          TINYASR_DIR="$RUNNER_TEMP/tinyasr" ./build.sh
+          TINYASR_DIR="$RUNNER_TEMP/tinyasr" bash build.sh
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
