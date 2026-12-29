@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         if(recBtn==null)return;
         recBtn.setBackground(recording?grad(DANGER,0xFFBE123C,24):grad(ACC,ACC2,60));
         recBtn.setText(recording?s("⏹","⏹"):s("🎙","🎙"));
-        recBtn.setTextSize(34); recBtn.setTextColor(0xFF06231F);
+        recBtn.setTextSize(40); recBtn.setTextColor(0xFF06231F);
         recBtn.setElevation(dp(10));
     }
 
@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
         frame.setLayoutDirection(dir);
         ScrollView sv=new ScrollView(this);
         sv.setLayoutDirection(dir); sv.setFillViewport(false); sv.setClipToPadding(false);
-        sv.setPadding(0,dp(96),0,dp(232));
+        sv.setPadding(0,dp(96),0,dp(284));
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(dir);
         root.setPadding(dp(20),dp(8),dp(20),dp(24));
@@ -143,11 +143,11 @@ public class MainActivity extends Activity {
         liveText.setEllipsize(android.text.TextUtils.TruncateAt.START);
         liveText.setGravity(Gravity.TOP);
         if(font!=null)liveText.setTypeface(font);
-        LinearLayout.LayoutParams ltp=new LinearLayout.LayoutParams(-1,dp(40));
+        LinearLayout.LayoutParams ltp=new LinearLayout.LayoutParams(-1,dp(36));
         ltp.bottomMargin=dp(6); liveText.setLayoutParams(ltp);
         bar.addView(liveText);
         wave=new WaveformView(this);
-        wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(26)));
+        wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(22)));
         bar.addView(wave);
         timer=new TextView(this); timer.setText(faDigits("00:00"));
         timer.setTextColor(recording?DANGER:MUT); timer.setTextSize(15);
@@ -165,16 +165,16 @@ public class MainActivity extends Activity {
         rowLp.topMargin=dp(6); row.setLayoutParams(rowLp);
         fileBtn=new Button(this);
         fileBtn.setText(s("🎵 فایل صوتی","🎵 Audio file"));
-        fileBtn.setTextSize(14); fileBtn.setTextColor(ACC);
+        fileBtn.setTextSize(16); fileBtn.setTextColor(ACC);
         fileBtn.setBackground(round(0xFF1B2A47,20,0));
-        fileBtn.setPadding(dp(14),dp(12),dp(14),dp(12));
+        fileBtn.setPadding(dp(16),dp(16),dp(16),dp(16)); fileBtn.setMinHeight(dp(64)); fileBtn.setMinimumHeight(dp(64));
         if(uiFont()!=null)fileBtn.setTypeface(uiFont());
-        fileBtn.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
+        fileBtn.setLayoutParams(new LinearLayout.LayoutParams(0,dp(64),1f));
         fileBtn.setEnabled(ready&&!fileBusy&&!recording);
         fileBtn.setOnClickListener(v->pickAudioFile());
         row.addView(fileBtn);
         recBtn=new Button(this);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(76),dp(76));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(88),dp(88));
         lp.setMarginStart(dp(16)); lp.setMarginEnd(dp(16));
         recBtn.setLayoutParams(lp);
         styleRecBtn();
@@ -186,7 +186,7 @@ public class MainActivity extends Activity {
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
         row.addView(spacer);
         bar.addView(row);
-        FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(-1,dp(212));
+        FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(-1,dp(260));
         blp.gravity=Gravity.BOTTOM;
         blp.setMargins(dp(12),0,dp(12),dp(12));
         frame.addView(bar,blp);
