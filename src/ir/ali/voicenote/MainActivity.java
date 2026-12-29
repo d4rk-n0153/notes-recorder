@@ -375,21 +375,13 @@ public class MainActivity extends Activity {
         }
         if(fileCancel){fileDone(null,9);return;}
         if(audio==null||audio.length<1600){fileDone(null,8);return;}
-        // chunk into 60s pieces, transcribe sequentially
-        int chunk=16000*60;
-        StringBuilder all=new StringBuilder();
-        int totalChunks=(audio.length+chunk-1)/chunk;
-        for(int c=0;c<totalChunks;c++){
-            if(fileCancel){fileDone(null,9);return;}
-            int from=c*chunk, len=Math.min(chunk,audio.length-from);
-            float[] part=new float[len];
-            System.arraycopy(audio,from,part,0,len);
-            String t=parseText(asr.nativeTranscribe(part)).trim();
-            if(!t.isEmpty()){if(all.length()>0)all.append(' ');all.append(t);}
-            int pct=50+(int)(50.0*(c+1)/totalChunks);
-            fileProgress(pct,s("در حال تبدیل متن…","Transcribing…"));
-        }
-        fileDone(all.toString(),0);
+        // یک‌جا بده به TinyASR؛ خودش فایل بلند را مدیریت می‌کند.
+        // برش‌های ۶۰ثانیه‌ای قبلی کلمات روی مرز برش را خراب/حذف می‌کرد.
+        fileProgress(55,s("در حال تبدیل متن…","Transcribing…"));
+        String text=parseText(asr.nativeTranscribe(audio)).trim();
+        if(fileCancel){fileDone(null,9);return;}
+        fileProgress(100,s("در حال تبدیل متن…","Transcribing…"));
+        fileDone(text,0);
     }
 
     float[] decodeTo16kMono(Uri uri)throws Exception{
@@ -432,13 +424,25 @@ public class MainActivity extends Activity {
                 }
             }
             int outIdx=codec.dequeueOutputBuffer(info,10000);
-            if(outIdx>=0){
+            if(outIdx==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
+                // نرخ واقعی خروجی دیکودر ممکن است با نرخ فایل فرق کند
+                // (مثلاً HE-AAC/SBR)؛ مبنا باید خروجی دیکودر باشد وگرنه
+                // صدا با سرعت اشتباه به مدل می‌رسد و کلمات خراب می‌شوند.
+                MediaFormat of=codec.getOutputFormat();
+                if(of.containsKey(MediaFormat.KEY_SAMPLE_RATE))srcRate=of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                if(of.containsKey(MediaFormat.KEY_CHANNEL_COUNT))srcCh=of.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+            }else if(outIdx>=0){
                 java.nio.ByteBuffer out=codec.getOutputBuffer(outIdx);
                 MediaFormat of=codec.getOutputFormat();
                 int ch=of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?of.getInteger(MediaFormat.KEY_CHANNEL_COUNT):srcCh;
+                if(of.containsKey(MediaFormat.KEY_SAMPLE_RATE))srcRate=of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                 int pcmEnc=of.containsKey(MediaFormat.KEY_PCM_ENCODING)?of.getInteger(MediaFormat.KEY_PCM_ENCODING):AudioFormat.ENCODING_PCM_16BIT;
                 if(info.size>0&&out!=null){
                     out.position(info.offset); out.limit(info.offset+info.size);
+                    // خروجی MediaCodec با ترتیب بایت بومی (little-endian) است؛
+                    // ByteBuffer پیش‌فرض big-endian است و بدون این خط،
+                    // نمونه‌های float کاملاً به‌هم‌ریخته خوانده می‌شدند.
+                    out.order(java.nio.ByteOrder.nativeOrder());
                     if(pcmEnc==AudioFormat.ENCODING_PCM_FLOAT){
                         java.nio.FloatBuffer fb=out.asFloatBuffer();
                         int frames=fb.remaining()/ch;
@@ -447,8 +451,37 @@ public class MainActivity extends Activity {
                             float sum=0; for(int c=0;c<ch;c++)sum+=fb.get();
                             mono[monoLen++]=sum/ch;
                         }
-                    }else{ // 16-bit PCM
-                        java.nio.ShortBuffer sb=out.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer();
+                    }else if(pcmEnc==AudioFormat.ENCODING_PCM_32BIT){
+                        java.nio.IntBuffer ib=out.asIntBuffer();
+                        int frames=ib.remaining()/ch;
+                        if(monoLen+frames>mono.length)mono=Arrays.copyOf(mono,Math.max(mono.length*2,monoLen+frames));
+                        for(int fr=0;fr<frames;fr++){
+                            float sum=0; for(int c=0;c<ch;c++)sum+=(float)(ib.get()/2147483648.0);
+                            mono[monoLen++]=sum/ch;
+                        }
+                    }else if(pcmEnc==AudioFormat.ENCODING_PCM_24BIT_PACKED){
+                        int frames=(info.size/3)/ch;
+                        if(monoLen+frames>mono.length)mono=Arrays.copyOf(mono,Math.max(mono.length*2,monoLen+frames));
+                        boolean le=java.nio.ByteOrder.nativeOrder()==java.nio.ByteOrder.LITTLE_ENDIAN;
+                        for(int fr=0;fr<frames;fr++){
+                            float sum=0;
+                            for(int c=0;c<ch;c++){
+                                int b0=out.get()&0xFF,b1=out.get()&0xFF,b2=out.get()&0xFF;
+                                int v=le?(b0|(b1<<8)|(b2<<16)):(b2|(b1<<8)|(b0<<16));
+                                if((v&0x800000)!=0)v|=0xFF000000;
+                                sum+=v/8388608f;
+                            }
+                            mono[monoLen++]=sum/ch;
+                        }
+                    }else if(pcmEnc==AudioFormat.ENCODING_PCM_8BIT){
+                        int frames=info.size/ch;
+                        if(monoLen+frames>mono.length)mono=Arrays.copyOf(mono,Math.max(mono.length*2,monoLen+frames));
+                        for(int fr=0;fr<frames;fr++){
+                            float sum=0; for(int c=0;c<ch;c++)sum+=((out.get()&0xFF)-128)/128f;
+                            mono[monoLen++]=sum/ch;
+                        }
+                    }else{ // 16-bit PCM (پیش‌فرض دیکودرها)
+                        java.nio.ShortBuffer sb=out.asShortBuffer();
                         int frames=sb.remaining()/ch;
                         if(monoLen+frames>mono.length)mono=Arrays.copyOf(mono,Math.max(mono.length*2,monoLen+frames));
                         for(int fr=0;fr<frames;fr++){
@@ -467,18 +500,44 @@ public class MainActivity extends Activity {
         }
         codec.stop(); codec.release(); ex.release();
         if(monoLen==0)throw new Exception("empty audio");
-        if(srcRate==16000)return Arrays.copyOf(mono,monoLen);
-        // linear resample to 16kHz
-        int outLen=(int)((long)monoLen*16000/srcRate);
-        float[] res=new float[outLen];
-        double ratio=(double)srcRate/16000.0;
-        for(int i=0;i<outLen;i++){
-            double pos=i*ratio; int idx=(int)pos; double frac=pos-idx;
-            float a=mono[Math.min(idx,monoLen-1)];
-            float b=mono[Math.min(idx+1,monoLen-1)];
-            res[i]=(float)(a+(b-a)*frac);
+        float[] audio;
+        if(srcRate==16000){
+            audio=Arrays.copyOf(mono,monoLen);
+        }else{
+            // ری‌سمپل با فیلتر پایین‌گذر (windowed sinc)؛ درون‌یابی خطی قبلی
+            // فرکانس‌های بالای ۸kHz را روی باند گفتار تا می‌کرد (aliasing)
+            // و تشخیص کلمات فایل‌های ۴۴٫۱/۴۸kHz را خراب می‌کرد، در حالی که
+            // میکروفون مستقیم ۱۶kHz تمیز می‌دهد.
+            int outLen=(int)((long)monoLen*16000/srcRate);
+            audio=new float[outLen];
+            double ratio=(double)srcRate/16000.0;          // نمونه ورودی به‌ازای هر خروجی
+            double cutoff=Math.min(1.0,1.0/ratio);         // نسبت به نایکوئیست ورودی
+            int half=(int)Math.ceil(16.0/cutoff);          // نیم‌پهنای کرنل (نمونه ورودی)
+            for(int i=0;i<outLen;i++){
+                double pos=i*ratio;
+                int start=Math.max(0,(int)Math.ceil(pos-half));
+                int end=Math.min(monoLen-1,(int)Math.floor(pos+half));
+                double sum=0,wsum=0;
+                for(int j=start;j<=end;j++){
+                    double x=(j-pos)*cutoff;
+                    double sinc=(Math.abs(x)<1e-9)?1.0:Math.sin(Math.PI*x)/(Math.PI*x);
+                    double t=(j-pos)/half;                  // پنجره Blackman
+                    double win=0.42+0.5*Math.cos(Math.PI*t)+0.08*Math.cos(2*Math.PI*t);
+                    double w=sinc*win;
+                    sum+=mono[j]*w; wsum+=w;
+                }
+                audio[i]=(wsum!=0)?(float)(sum/wsum):0f;
+            }
         }
-        return res;
+        // نرمال‌سازی بلندی: ویس‌های آماده اغلب خیلی آرام‌تر از ضبط مستقیم
+        // میکروفون‌اند و VAD/مدل کلمات را از دست می‌دهد. فقط تقویت، حداکثر ۳ برابر.
+        float peak=0;
+        for(float v:audio)peak=Math.max(peak,Math.abs(v));
+        if(peak>0.02f&&peak<0.85f){
+            float gain=Math.min(0.9f/peak,3.0f);
+            for(int i=0;i<audio.length;i++)audio[i]*=gain;
+        }
+        return audio;
     }
 
 }
