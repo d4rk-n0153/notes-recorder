@@ -586,15 +586,15 @@ public class MainActivity extends Activity {
             row.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
             LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,dp(50));
             rlp.topMargin=dp(4);row.setLayoutParams(rlp);
-            row.addView(smallBtn(s("📤 ارسال","📤 Share"),ACC,v->share(text)));
-            row.addView(smallBtn(s("📋 کپی","📋 Copy"),ACC,v->{
+            row.addView(smallBtn("📤",s("ارسال","Share"),0xFF38BDF8,0xFF0C2D42,v->share(text)));
+            row.addView(smallBtn("📋",s("کپی","Copy"),0xFFA78BFA,0xFF2A2145,v->{
                 ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(ClipData.newPlainText("note",text));
                 Toast.makeText(this,s("کپی شد","Copied"),Toast.LENGTH_SHORT).show();
             }));
-            row.addView(smallBtn(s("✏️ ویرایش","✏️ Edit"),ACC,v->editNote(idx,text)));
-            row.addView(smallBtn(s("🌐 ترجمه","🌐 Translate"),ACC,v->translateNote(idx,text)));
-            row.addView(smallBtn(s("🗑 حذف","🗑 Delete"),DANGER,v->{
+            row.addView(smallBtn("✏️",s("ویرایش","Edit"),0xFFFBBF24,0xFF3A2E0C,v->editNote(idx,text)));
+            row.addView(smallBtn("🌐",s("ترجمه","Translate"),ACC,0xFF0B3532,v->translateNote(idx,text)));
+            row.addView(smallBtn("🗑",s("حذف","Delete"),DANGER,0xFF3D1220,v->{
                 new AlertDialog.Builder(this).setTitle(s("حذف نوت؟","Delete note?"))
                     .setPositiveButton(s("حذف","Delete"),(d,w)->{
                         JSONArray nn=new JSONArray();
@@ -607,12 +607,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    Button smallBtn(String label,int color,View.OnClickListener l){
-        Button b=new Button(this);b.setText(label);b.setTextSize(14);
-        b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    Button smallBtn(String icon,String desc,int color,int bg,View.OnClickListener l){
+        Button b=new Button(this);b.setText(icon);b.setTextSize(22);
+        b.setContentDescription(desc);
+        b.setSingleLine(true);b.setGravity(Gravity.CENTER);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
-        b.setBackground(round(0xFF24365E,14,0));b.setTextColor(color);b.setPadding(dp(4),dp(8),dp(4),dp(8));
-        if(uiFont()!=null)b.setTypeface(uiFont(),Typeface.BOLD); else b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(round(bg,14,color));b.setTextColor(color);b.setPadding(0,0,0,0);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(50),1f);
         lp.setMarginEnd(dp(6));b.setLayoutParams(lp);
         b.setOnClickListener(l);return b;
