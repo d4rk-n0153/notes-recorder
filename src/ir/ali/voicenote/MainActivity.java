@@ -34,7 +34,10 @@ public class MainActivity extends Activity {
     Runnable tick;
     ProgressDialog prog;
     Thread recThread;
-    List<Float> samples;
+    TextView liveText;
+    volatile String liveDisplay="";
+    StringBuilder liveCommitted=new StringBuilder();
+    String livePartial="";
     JSONArray notes=new JSONArray();
     boolean en=false;
     int statusState=0; //0 loading 1 ready 2 listening 3 saved 4 empty 5 perm 6 error
@@ -90,7 +93,7 @@ public class MainActivity extends Activity {
         sv.setLayoutDirection(dir);
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(dir);
-        root.setPadding(dp(20),dp(28),dp(20),dp(210));
+        root.setPadding(dp(20),dp(28),dp(20),dp(350));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(dir); header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=new TextView(this); title.setText(s("نوت ریکوردر","Note Recorder"));
@@ -126,6 +129,16 @@ public class MainActivity extends Activity {
         bar.setBackground(round(0xF2131E33,28,0));
         bar.setPadding(dp(20),dp(14),dp(20),dp(22));
         bar.setElevation(dp(16));
+        liveText=new TextView(this);
+        liveText.setText(liveDisplay.isEmpty()?s("متن زنده هنگام ضبط اینجا میاد…","Live text will appear here while recording…"):liveDisplay);
+        liveText.setTextColor(liveDisplay.isEmpty()?MUT:TXT); liveText.setTextSize(16);
+        liveText.setLineSpacing(0,1.5f); liveText.setMaxLines(4);
+        liveText.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        liveText.setGravity(Gravity.TOP);
+        if(font!=null)liveText.setTypeface(font);
+        LinearLayout.LayoutParams ltp=new LinearLayout.LayoutParams(-1,dp(96));
+        ltp.bottomMargin=dp(6); liveText.setLayoutParams(ltp);
+        bar.addView(liveText);
         wave=new WaveformView(this);
         wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
         bar.addView(wave);
@@ -235,6 +248,7 @@ public class MainActivity extends Activity {
             case 7: return s("در حال تبدیل فایل صوتی… ","Transcribing audio file… ")+statusExtra;
             case 8: return s("این فایل صوتی پشتیبانی نمی‌شه یا خرابه.","This audio file is unsupported or corrupt.");
             case 9: return s("تبدیل فایل لغو شد.","File transcription cancelled.");
+            case 10: return s("در حال تبدیل نهایی متن…","Finalizing text…");
             default: return s("در حال آماده‌سازی مدل فارسی…","Preparing the Persian model…");
         }
     }
@@ -265,7 +279,9 @@ public class MainActivity extends Activity {
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;
         }
-        recording=true; samples=new ArrayList<>();
+        recording=true;
+        liveCommitted=new StringBuilder(); livePartial=""; liveDisplay="";
+        if(liveText!=null){liveText.setText(s("دارم گوش می‌دم…","Listening…"));liveText.setTextColor(MUT);}
         styleRecBtn(); startPulse(); setStatus(2); if(recLabel!=null)recLabel.setText(s("در حال ضبط… برای پایان بزن","Recording… tap to stop"));
         if(fileBtn!=null)fileBtn.setEnabled(false);
         if(wave!=null)wave.clear();
@@ -282,36 +298,153 @@ public class MainActivity extends Activity {
     }
 
     void recordLoop(){
-        int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_FLOAT);
-        AudioRecord ar=new AudioRecord(MediaRecorder.AudioSource.MIC,16000,
-            AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_FLOAT,Math.max(min,16000*4));
-        float[]buf=new float[4000];
-        ar.startRecording();
-        while(recording){
-            int n=ar.read(buf,0,buf.length,AudioRecord.READ_BLOCKING);
-            if(n>0){float peak=0; synchronized(samples){for(int i=0;i<n;i++){samples.add(buf[i]);peak=Math.max(peak,Math.abs(buf[i]));}}
-                if(wave!=null)wave.push(peak);}
+        // بافر اولیه float (نه List<Float> که برای ضبط بلند حافظه را منفجر می‌کرد)
+        float[] audio=new float[16000*30];
+        int audioLen=0;
+        String error=null;
+        AudioRecord ar=null;
+        boolean liveOk=false;
+        try{
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
+            int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_FLOAT);
+            if(min<=0)throw new Exception("AudioRecord buffer error "+min);
+            // بافر بزرگ (۴ ثانیه) تا وقتی تبدیل زنده روی همین نخ کار می‌کند صدا گم نشود
+            int bufBytes=Math.max(min*2,16000*4*4);
+            ar=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
+                AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_FLOAT,bufBytes);
+            if(ar.getState()!=AudioRecord.STATE_INITIALIZED){
+                ar.release();
+                ar=new AudioRecord(MediaRecorder.AudioSource.MIC,16000,
+                    AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_FLOAT,bufBytes);
+            }
+            if(ar.getState()!=AudioRecord.STATE_INITIALIZED)
+                throw new Exception(s("میکروفون آماده نشد؛ شاید برنامه دیگری دارد از آن استفاده می‌کند.","Microphone failed to initialize; another app may be using it."));
+            String ls=asr.nativeLiveStart();
+            liveOk="ok".equals(ls);
+            float[]buf=new float[4000]; // ۰٫۲۵ ثانیه
+            ar.startRecording();
+            if(ar.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)
+                throw new Exception(s("ضبط شروع نشد.","Recording failed to start."));
+            while(recording){
+                int n=ar.read(buf,0,buf.length,AudioRecord.READ_BLOCKING);
+                if(n<0){ // خطای خواندن: قبلاً بی‌صدا حلقه می‌زد و هیچ‌چیز ذخیره نمی‌شد
+                    if(recording)error=s("خطای خواندن میکروفون (","Microphone read error (")+n+")";
+                    break;
+                }
+                if(n==0)continue;
+                if(audioLen+n>audio.length)audio=Arrays.copyOf(audio,Math.max(audio.length*2,audioLen+n));
+                System.arraycopy(buf,0,audio,audioLen,n); audioLen+=n;
+                float peak=0; for(int i=0;i<n;i++)peak=Math.max(peak,Math.abs(buf[i]));
+                if(wave!=null)wave.push(peak);
+                if(liveOk){
+                    float[]chunk=(n==buf.length)?buf:Arrays.copyOf(buf,n);
+                    parseLive(asr.nativeLivePush(chunk));
+                    showLive();
+                }
+            }
+        }catch(Exception e){
+            error=e.getMessage()!=null?e.getMessage():e.toString();
+        }finally{
+            recording=false;
+            if(ar!=null){try{ar.stop();}catch(Exception ignored){} ar.release();}
         }
-        ar.stop(); ar.release();
-        float[]audio; synchronized(samples){audio=new float[samples.size()];
-            for(int i=0;i<audio.length;i++)audio[i]=samples.get(i);}
-        samples=null; // صدا دور ریخته می‌شود، فقط متن می‌ماند
-        String json=asr.nativeTranscribe(audio);
-        String text=parseText(json);
+        // متن زنده را ببند
+        String liveFinal="";
+        if(liveOk){
+            try{parseLive(asr.nativeLiveFinish());}catch(Exception ignored){}
+            liveFinal=liveCommitted.toString().trim();
+            String part=livePartial.trim();
+            if(!part.isEmpty()&&!liveFinal.endsWith(part))
+                liveFinal=(liveFinal.isEmpty()?part:liveFinal+" "+part);
+            showLive();
+        }
+        // تبدیل نهایی روی کل صدا برای بهترین متن؛ اگر خالی بود متن زنده ذخیره می‌شود
+        String text="";
+        if(audioLen>=1600){
+            runOnUiThread(()->setStatus(10));
+            float[]trimmed=Arrays.copyOf(audio,audioLen);
+            float peak=0; for(float v:trimmed)peak=Math.max(peak,Math.abs(v));
+            if(peak>0.02f&&peak<0.85f){
+                float gain=Math.min(0.9f/peak,3.0f);
+                for(int i=0;i<trimmed.length;i++)trimmed[i]*=gain;
+            }
+            try{text=parseText(asr.nativeTranscribe(trimmed)).trim();}catch(Exception ignored){}
+        }
+        if(text.isEmpty())text=liveFinal;
+        final String finalText=text, finalError=error;
+        final int finalLen=audioLen;
         runOnUiThread(()->{
-            stopPulse(); styleRecBtn(); recBtn.setEnabled(true); if(recLabel!=null)recLabel.setText(s("برای ضبط بزن","Tap to record"));
+            stopPulse(); styleRecBtn(); if(recBtn!=null)recBtn.setEnabled(ready);
+            if(recLabel!=null)recLabel.setText(s("برای ضبط بزن","Tap to record"));
             if(fileBtn!=null)fileBtn.setEnabled(ready&&!fileBusy);
             if(timer!=null){timer.setText(faDigits("00:00"));timer.setTextColor(MUT);}
-            if(text.trim().isEmpty()){setStatus(4);return;}
+            if(finalText.trim().isEmpty()){
+                if(finalError!=null){statusExtra=finalError;setStatus(6);}
+                else setStatus(4);
+                return;
+            }
             try{
                 JSONObject note=new JSONObject();
-                note.put("text",text.trim());
+                note.put("text",finalText.trim());
                 note.put("time",System.currentTimeMillis());
                 JSONArray nn=new JSONArray(); nn.put(note);
                 for(int i=0;i<notes.length();i++)nn.put(notes.get(i));
                 notes=nn; saveNotes(); renderNotes();
                 setStatus(3);
             }catch(Exception e){statusExtra=e.getMessage();setStatus(6);}
+        });
+    }
+
+    // رویدادهای جلسه زنده TinyASR: commit (قطعی) و partial (موقت)
+    void parseLive(String json){
+        if(json==null||json.isEmpty())return;
+        try{
+            JSONArray events=new JSONArray(json);
+            for(int i=0;i<events.length();i++){
+                JSONObject ev=events.optJSONObject(i); if(ev==null)continue;
+                String type=ev.optString("type","");
+                if("commit".equals(type)){
+                    String w=wordsText(ev.optJSONArray("words"));
+                    if(!w.isEmpty()){
+                        if(liveCommitted.length()>0)liveCommitted.append(' ');
+                        liveCommitted.append(w);
+                    }
+                    livePartial="";
+                }else if("replace".equals(type)){
+                    liveCommitted=new StringBuilder(wordsText(ev.optJSONArray("words")));
+                    livePartial="";
+                }else if("partial".equals(type)){
+                    String open=wordsText(ev.optJSONArray("open"));
+                    String tail=wordsText(ev.optJSONArray("tail"));
+                    livePartial=(open+" "+tail).trim();
+                }
+            }
+        }catch(Exception ignored){}
+    }
+    String wordsText(JSONArray words){
+        if(words==null)return "";
+        StringBuilder sb=new StringBuilder();
+        for(int i=0;i<words.length();i++){
+            JSONObject w=words.optJSONObject(i);
+            String txt=w!=null?w.optString("text",""):words.optString(i,"");
+            txt=txt.trim();
+            if(txt.isEmpty()||txt.equals("...")||txt.equals("…"))continue;
+            if(sb.length()>0)sb.append(' ');
+            sb.append(txt);
+        }
+        return sb.toString();
+    }
+    void showLive(){
+        String committed=liveCommitted.toString().trim();
+        String part=livePartial.trim();
+        String disp=committed;
+        if(!part.isEmpty()&&!disp.endsWith(part))disp=disp.isEmpty()?part:disp+" "+part;
+        if(disp.equals(liveDisplay))return;
+        liveDisplay=disp;
+        runOnUiThread(()->{
+            if(liveText!=null&&!liveDisplay.isEmpty()){
+                liveText.setText(liveDisplay); liveText.setTextColor(TXT);
+            }
         });
     }
 
@@ -444,8 +577,10 @@ public class MainActivity extends Activity {
             prog.setTitle(s("تبدیل فایل صوتی","Transcribe audio file"));
             prog.setMessage(s("در حال خواندن فایل…","Reading file…"));
             prog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-            prog.setMax(100); prog.setCancelable(false);
-            prog.setButton(DialogInterface.BUTTON_NEGATIVE,s("لغو","Cancel"),(d,w)->{fileCancel=true;});
+            prog.setMax(100); prog.setCancelable(true);
+            prog.setCanceledOnTouchOutside(true);
+            prog.setOnCancelListener(d->{fileCancel=true;setStatus(9);});
+            prog.setButton(DialogInterface.BUTTON_NEGATIVE,s("لغو","Cancel"),(d,w)->{fileCancel=true;setStatus(9);d.dismiss();});
             prog.show();
             setStatus(7);
             new Thread(()->transcribeFile(uri)).start();

@@ -44,3 +44,29 @@ JNIEXPORT jstring JNICALL Java_ir_ali_voicenote_Asr_nativeTranscribe(JNIEnv*e,jo
  free(out);
  return r;
 }
+
+static tinyasr_session *live=NULL;
+JNIEXPORT jstring JNICALL Java_ir_ali_voicenote_Asr_nativeLiveStart(JNIEnv*e,jobject thiz){
+ if(!g) return (*e)->NewStringUTF(e,"model not loaded");
+ if(live){tinyasr_session_free(live);live=NULL;}
+ char err[512]={0};
+ live=tinyasr_session_new(g,"fa",NULL,0,0,err,sizeof err);
+ if(!live) return (*e)->NewStringUTF(e,err[0]?err:"live session failed");
+ return (*e)->NewStringUTF(e,"ok");
+}
+JNIEXPORT jstring JNICALL Java_ir_ali_voicenote_Asr_nativeLivePush(JNIEnv*e,jobject thiz,jfloatArray chunk){
+ if(!live) return (*e)->NewStringUTF(e,"");
+ jsize n=(*e)->GetArrayLength(e,chunk);
+ float*buf=(*e)->GetFloatArrayElements(e,chunk,NULL);
+ const char*j=tinyasr_session_push(live,buf,n);
+ jstring r=(*e)->NewStringUTF(e,j?j:"");
+ (*e)->ReleaseFloatArrayElements(e,chunk,buf,JNI_ABORT);
+ return r;
+}
+JNIEXPORT jstring JNICALL Java_ir_ali_voicenote_Asr_nativeLiveFinish(JNIEnv*e,jobject thiz){
+ if(!live) return (*e)->NewStringUTF(e,"");
+ const char*j=tinyasr_session_finish(live);
+ jstring r=(*e)->NewStringUTF(e,j?j:"");
+ tinyasr_session_free(live); live=NULL;
+ return r;
+}
