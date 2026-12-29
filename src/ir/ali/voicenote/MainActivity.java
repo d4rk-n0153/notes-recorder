@@ -86,15 +86,17 @@ public class MainActivity extends Activity {
     void buildUi(){
         int dir=en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL;
         getWindow().getDecorView().setLayoutDirection(dir);
-        LinearLayout frame=new LinearLayout(this);
-        frame.setOrientation(LinearLayout.VERTICAL);
+        // FrameLayout با جای ثابت: سربرگ بالا، نوت‌ها وسط، نوار ضبط پایین.
+        // بدون weight خطی که روی گوشی علی ناحیه نوت‌ها را صفر می‌کرد.
+        FrameLayout frame=new FrameLayout(this);
         frame.setBackground(grad(0xFF0B1220,0xFF101B31,0));
         frame.setLayoutDirection(dir);
         ScrollView sv=new ScrollView(this);
-        sv.setLayoutDirection(dir); sv.setFillViewport(true); sv.setClipToPadding(false);
+        sv.setLayoutDirection(dir); sv.setFillViewport(false); sv.setClipToPadding(false);
+        sv.setPadding(0,dp(96),0,dp(232));
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(dir);
-        root.setPadding(dp(20),dp(28),dp(20),dp(40));
+        root.setPadding(dp(20),dp(8),dp(20),dp(24));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(dir); header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=new TextView(this); title.setText(s("نوت ریکوردر","Note Recorder"));
@@ -112,7 +114,11 @@ public class MainActivity extends Activity {
             buildUi();
         });
         header.addView(langBtn);
-        root.addView(header);
+        header.setPadding(dp(20),dp(24),dp(20),dp(8));
+        header.setBackgroundColor(0xFF0B1220);
+        FrameLayout.LayoutParams hlp=new FrameLayout.LayoutParams(-1,dp(88));
+        hlp.gravity=Gravity.TOP;
+        frame.addView(header,hlp);
         status=new TextView(this); status.setText(statusText());
         status.setTextColor(MUT); status.setTextSize(13);
         if(uiFont()!=null)status.setTypeface(uiFont());
@@ -122,13 +128,13 @@ public class MainActivity extends Activity {
         listBox=new LinearLayout(this); listBox.setOrientation(LinearLayout.VERTICAL);
         listBox.setLayoutDirection(dir);
         root.addView(listBox);
-        sv.addView(root);
-        frame.addView(sv,new LinearLayout.LayoutParams(-1,0,1f));
+        sv.addView(root,new FrameLayout.LayoutParams(-1,-2));
+        frame.addView(sv,new FrameLayout.LayoutParams(-1,-1));
         // نوار ضبط ثابت پایین صفحه، در محدوده شست
         LinearLayout bar=new LinearLayout(this); bar.setOrientation(LinearLayout.VERTICAL);
         bar.setLayoutDirection(dir);
         bar.setBackground(round(0xF2131E33,28,0));
-        bar.setPadding(dp(20),dp(10),dp(20),dp(16));
+        bar.setPadding(dp(20),dp(8),dp(20),dp(10));
         bar.setElevation(dp(16));
         liveText=new TextView(this);
         liveText.setText(liveDisplay.isEmpty()?s("متن زنده هنگام ضبط اینجا میاد…","Live text will appear here while recording…"):liveDisplay);
@@ -137,11 +143,11 @@ public class MainActivity extends Activity {
         liveText.setEllipsize(android.text.TextUtils.TruncateAt.START);
         liveText.setGravity(Gravity.TOP);
         if(font!=null)liveText.setTypeface(font);
-        LinearLayout.LayoutParams ltp=new LinearLayout.LayoutParams(-1,dp(64));
+        LinearLayout.LayoutParams ltp=new LinearLayout.LayoutParams(-1,dp(40));
         ltp.bottomMargin=dp(6); liveText.setLayoutParams(ltp);
         bar.addView(liveText);
         wave=new WaveformView(this);
-        wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(34)));
+        wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(26)));
         bar.addView(wave);
         timer=new TextView(this); timer.setText(faDigits("00:00"));
         timer.setTextColor(recording?DANGER:MUT); timer.setTextSize(15);
@@ -156,7 +162,7 @@ public class MainActivity extends Activity {
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(dir); row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
-        rowLp.topMargin=dp(10); row.setLayoutParams(rowLp);
+        rowLp.topMargin=dp(6); row.setLayoutParams(rowLp);
         fileBtn=new Button(this);
         fileBtn.setText(s("🎵 فایل صوتی","🎵 Audio file"));
         fileBtn.setTextSize(14); fileBtn.setTextColor(ACC);
@@ -180,8 +186,9 @@ public class MainActivity extends Activity {
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
         row.addView(spacer);
         bar.addView(row);
-        LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2);
-        blp.setMargins(dp(12),dp(6),dp(12),dp(12));
+        FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(-1,dp(212));
+        blp.gravity=Gravity.BOTTOM;
+        blp.setMargins(dp(12),0,dp(12),dp(12));
         frame.addView(bar,blp);
         setContentView(frame);
         renderNotes();
