@@ -31,6 +31,20 @@ if [ ! -f build-deps/onnxruntime/classes.jar ]; then
   curl -fL "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VER/onnxruntime-android-$ORT_VER.aar" -o build-deps/ort.aar
   (cd build-deps/onnxruntime && unzip -oq ../ort.aar classes.jar 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*')
 fi
+# Argos translation models fa<->en bundled (offline from start); other languages downloadable in-app
+for pair in fa_en en_fa; do
+  if [ ! -f assets/argos/$pair/model/model.bin ]; then
+    mkdir -p assets/argos/$pair/model build-deps/argos
+    curl -fL "https://argos-net.com/v1/translate-${pair}-1_5.argosmodel" -o build-deps/argos/$pair.argosmodel
+    (cd build-deps/argos && unzip -oq $pair.argosmodel)
+    cp build-deps/argos/translate-${pair}-1_5/sentencepiece.model assets/argos/$pair/
+    cp build-deps/argos/translate-${pair}-1_5/model/model.bin build-deps/argos/translate-${pair}-1_5/model/shared_vocabulary.txt assets/argos/$pair/model/
+  fi
+done
+# CTranslate2 + SentencePiece native libs (built once, cached in build-deps)
+if [ ! -f build-deps/ct2-build-arm64/libctranslate2.a ] || [ ! -f build-deps/ct2-build-armv7/libctranslate2.a ]; then
+  bash build-native.sh
+fi
 [ -f assets/Vazirmatn.ttf ] || curl -fL "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" -o assets/Vazirmatn.ttf
 TINYASR=${TINYASR_DIR:-$HOME/workspace/tools/tinyasr}
 for t in aarch64-linux-android armv7-linux-androideabi; do
@@ -45,6 +59,10 @@ $NDK/armv7a-linux-androideabi26-clang -O2 -fPIC -shared -I$TINYASR/include \
   jni/voicenote.c $TINYASR/target/armv7-linux-androideabi/release/libtinyasr.a \
   -o lib/armeabi-v7a/libvoicenote.so -lm -ldl -llog
 $NDK/llvm-strip lib/arm64-v8a/libvoicenote.so lib/armeabi-v7a/libvoicenote.so
+# translation JNI (Argos via CTranslate2 + SentencePiece), both ABIs
+$NDK/aarch64-linux-android26-clang++ -O2 -fPIC -shared -std=c++17 -Ibuild-deps/ct2-src/include -Ibuild-deps/sp-src/src jni/translate.cpp -Wl,--start-group build-deps/ct2-build-arm64/libctranslate2.a build-deps/sp-build-arm64/src/libsentencepiece.a $(find build-deps/ct2-build-arm64/third_party -name '*.a') -Wl,--end-group -o lib/arm64-v8a/libtranslate.so -llog -lm -ldl -fopenmp
+$NDK/armv7a-linux-androideabi26-clang++ -O2 -fPIC -shared -std=c++17 -Ibuild-deps/ct2-src/include -Ibuild-deps/sp-src/src jni/translate.cpp -Wl,--start-group build-deps/ct2-build-armv7/libctranslate2.a build-deps/sp-build-armv7/src/libsentencepiece.a $(find build-deps/ct2-build-armv7/third_party -name '*.a') -Wl,--end-group -o lib/armeabi-v7a/libtranslate.so -llog -lm -ldl -fopenmp
+$NDK/llvm-strip lib/arm64-v8a/libtranslate.so lib/armeabi-v7a/libtranslate.so
 cp build-deps/onnxruntime/jni/arm64-v8a/libonnxruntime*.so lib/arm64-v8a/
 cp build-deps/onnxruntime/jni/armeabi-v7a/libonnxruntime*.so lib/armeabi-v7a/
 # java

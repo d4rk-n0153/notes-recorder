@@ -41,6 +41,10 @@ public class MainActivity extends Activity {
     JSONArray notes=new JSONArray();
     boolean en=false;
     boolean diarize=true;
+    boolean translateMode=false;
+    String targetLang="en";
+    Translator translator=null;
+    Button transBtn;
     Diarizer diarizer=null;
     int statusState=0; //0 loading 1 ready 2 listening 3 saved 4 empty 5 perm 6 error
     String statusExtra="";
@@ -80,6 +84,9 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         en=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("en",false);
         diarize=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("diarize",true);
+        translateMode=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("translate",false);
+        targetLang=getSharedPreferences("settings",MODE_PRIVATE).getString("targetLang","en");
+        translator=new Translator(this);
         try{font=Typeface.createFromAsset(getAssets(),"Vazirmatn.ttf");}catch(Exception e){}
         loadNotes();
         buildUi();
@@ -200,9 +207,22 @@ public class MainActivity extends Activity {
         recBtn.setEnabled(ready);
         recBtn.setOnClickListener(v->toggleRecord());
         row.addView(recBtn);
-        View spacer=new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
-        row.addView(spacer);
+        transBtn=new Button(this);
+        transBtn.setText(s(translateMode?"🌐 ترجمه: روشن":"🌐 ترجمه","🌐 Translate"+(translateMode?": on":"")));
+        transBtn.setTextSize(16); transBtn.setTextColor(translateMode?0xFF06231F:ACC);
+        transBtn.setBackground(round(translateMode?ACC:0xFF1B2A47,20,0));
+        transBtn.setPadding(dp(16),dp(16),dp(16),dp(16)); transBtn.setMinHeight(dp(64)); transBtn.setMinimumHeight(dp(64));
+        if(uiFont()!=null)transBtn.setTypeface(uiFont());
+        transBtn.setLayoutParams(new LinearLayout.LayoutParams(0,dp(64),1f));
+        transBtn.setOnClickListener(v->{
+            translateMode=!translateMode;
+            getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("translate",translateMode).apply();
+            buildUi();
+            Toast.makeText(this,s(translateMode?"ترجمه روشن شد؛ نگه دار برای زبان‌ها":"ترجمه خاموش شد",
+                translateMode?"Translation on; long-press for languages":"Translation off"),Toast.LENGTH_SHORT).show();
+        });
+        transBtn.setOnLongClickListener(v->{showLanguagePacks();return true;});
+        row.addView(transBtn);
         bar.addView(row);
         FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(-1,dp(260));
         blp.gravity=Gravity.BOTTOM;
@@ -398,6 +418,7 @@ public class MainActivity extends Activity {
             try{text=transcribeLabelled(trimmed);}catch(Exception ignored){}
         }
         if(text.isEmpty())text=liveFinal;
+        if(translateMode&&!text.trim().isEmpty())text=maybeTranslate(text);
         final String finalText=text, finalError=error;
         final int finalLen=audioLen;
         runOnUiThread(()->{
@@ -572,6 +593,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,s("کپی شد","Copied"),Toast.LENGTH_SHORT).show();
             }));
             row.addView(smallBtn(s("✏️ ویرایش","✏️ Edit"),ACC,v->editNote(idx,text)));
+            row.addView(smallBtn(s("🌐 ترجمه","🌐 Translate"),ACC,v->translateNote(idx,text)));
             row.addView(smallBtn(s("🗑 حذف","🗑 Delete"),DANGER,v->{
                 new AlertDialog.Builder(this).setTitle(s("حذف نوت؟","Delete note?"))
                     .setPositiveButton(s("حذف","Delete"),(d,w)->{
@@ -698,6 +720,7 @@ public class MainActivity extends Activity {
         try{text=transcribeLabelled(audio);}
         catch(Exception e){fileDone(null,8,e.getMessage()!=null?e.getMessage():e.toString());return;}
         if(fileCancel){fileDone(null,9);return;}
+        if(translateMode&&text!=null&&!text.trim().isEmpty())text=maybeTranslate(text);
         fileProgress(100,s("در حال تبدیل متن…","Transcribing…"));
         fileDone(text,0);
     }
@@ -861,4 +884,93 @@ public class MainActivity extends Activity {
         return audio;
     }
 
+
+    // ترجمه متن نهایی: اصل + ترجمه زیرش، برچسب گوینده حفظ می‌شود
+    String maybeTranslate(String text){
+        try{
+            translator.ensureBundled();
+            StringBuilder out=new StringBuilder();
+            for(String line:text.split("\n")){
+                if(out.length()>0)out.append("\n");
+                out.append(line);
+                String clean=line.replaceFirst("^[^:：]{1,20}[:：]\\s*","").trim();
+                if(clean.isEmpty())continue;
+                String from=Translator.isPersian(clean)?"fa":"en";
+                String to=from.equals("fa")?targetLang:"fa";
+                if(from.equals(to))continue;
+                String tr=translator.translate(from,to,clean);
+                if(tr!=null&&!tr.trim().isEmpty())out.append("\n🌐 ").append(tr.trim());
+            }
+            return out.toString();
+        }catch(Exception e){
+            runOnUiThread(()->Toast.makeText(this,s("ترجمه انجام نشد: ","Translation failed: ")+e.getMessage(),Toast.LENGTH_LONG).show());
+            return text;
+        }
+    }
+    void translateNote(int idx,String text){
+        Toast.makeText(this,s("در حال ترجمه…","Translating…"),Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            String out=maybeTranslate(text);
+            runOnUiThread(()->{
+                try{notes.getJSONObject(idx).put("text",out);saveNotes();renderNotes();}catch(Exception ignored){}
+            });
+        }).start();
+    }
+    // مدیریت زبان‌های ترجمه: فارسی↔انگلیسی همراه برنامه؛ بقیه دانلودی از آرگوس
+    void showLanguagePacks(){
+        ProgressDialog pd=new ProgressDialog(this);
+        pd.setMessage(s("در حال گرفتن فهرست زبان‌ها…","Fetching language list…"));
+        pd.setCancelable(true); pd.show();
+        new Thread(()->{
+            try{
+                JSONArray index=translator.fetchIndex();
+                java.util.List<JSONObject> pkgs=new java.util.ArrayList<>();
+                for(int i=0;i<index.length();i++){
+                    JSONObject o=index.getJSONObject(i);
+                    String f=o.optString("from_code"),to=o.optString("to_code");
+                    if(f.equals("fa")||to.equals("fa")||f.equals("en")||to.equals("en"))pkgs.add(o);
+                }
+                runOnUiThread(()->{
+                    pd.dismiss();
+                    String[] labels=new String[pkgs.size()];
+                    for(int i=0;i<pkgs.size();i++){
+                        JSONObject o=pkgs.get(i);
+                        boolean inst=translator.installed(o.optString("from_code"),o.optString("to_code"))
+                            ||(o.optString("from_code").equals("fa")&&o.optString("to_code").equals("en"))
+                            ||(o.optString("from_code").equals("en")&&o.optString("to_code").equals("fa"));
+                        labels[i]=(inst?"✓ ":"⬇ ")+o.optString("from_name")+" ← "+o.optString("to_name");
+                    }
+                    new AlertDialog.Builder(this)
+                        .setTitle(s("زبان‌های ترجمه (فارسی↔انگلیسی همراه برنامه)","Translation languages (fa↔en bundled)"))
+                        .setItems(labels,(d,w)->{
+                            JSONObject o=pkgs.get(w);
+                            String f=o.optString("from_code"),to=o.optString("to_code");
+                            if(translator.installed(f,to)||(f.equals("fa")&&to.equals("en"))||(f.equals("en")&&to.equals("fa"))){
+                                if(f.equals("fa")){targetLang=to;
+                                    getSharedPreferences("settings",MODE_PRIVATE).edit().putString("targetLang",to).apply();
+                                    Toast.makeText(this,s("زبان مقصد: ","Target: ")+o.optString("to_name"),Toast.LENGTH_SHORT).show();}
+                                return;
+                            }
+                            ProgressDialog dl=new ProgressDialog(this);
+                            dl.setTitle(s("دانلود زبان","Downloading language"));
+                            dl.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);dl.setMax(100);
+                            dl.setCancelable(false);dl.show();
+                            new Thread(()->{
+                                try{
+                                    translator.downloadPack(o,pct->runOnUiThread(()->dl.setProgress(pct)));
+                                    runOnUiThread(()->{dl.dismiss();
+                                        Toast.makeText(this,s("زبان اضافه شد ✓","Language added ✓"),Toast.LENGTH_SHORT).show();});
+                                }catch(Exception e){
+                                    runOnUiThread(()->{dl.dismiss();
+                                        Toast.makeText(this,s("دانلود نشد: ","Download failed: ")+e.getMessage(),Toast.LENGTH_LONG).show();});
+                                }
+                            }).start();
+                        }).setNegativeButton(s("بستن","Close"),null).show();
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{pd.dismiss();
+                    Toast.makeText(this,s("فهرست زبان‌ها نیامد (اینترنت؟): ","Could not fetch list: ")+e.getMessage(),Toast.LENGTH_LONG).show();});
+            }
+        }).start();
+    }
 }
