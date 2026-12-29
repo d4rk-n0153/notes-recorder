@@ -1,0 +1,10 @@
+build/
+lib/
+*.apk
+*.idsig
+*.keystore
+assets/fa.tzf
+assets/fa.tzf.gz
+assets/silero_vad.onnx
+assets/silero_vad.onnx.gz
+assets/Vazirmatn.ttf

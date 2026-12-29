@@ -1,0 +1,484 @@
+package ir.ali.voicenote;
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.animation.*;
+import android.media.*;
+import android.net.Uri;
+import android.os.*;
+import android.text.InputType;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public class MainActivity extends Activity {
+    static final int BG=0xFF0B1220, CARD=0xFF16213A, TXT=0xFFF5F7FA, MUT=0xFF93A4C3, ACC=0xFF2DD4BF, ACC2=0xFF0EA5A4, DANGER=0xFFF43F5E;
+    Typeface font;
+    LinearLayout listBox;
+    TextView status;
+    Button recBtn;
+    TextView recLabel;
+    Asr asr=new Asr();
+    volatile boolean recording=false, ready=false, fileBusy=false, fileCancel=false;
+    Button fileBtn;
+    ProgressDialog prog;
+    Thread recThread;
+    List<Float> samples;
+    JSONArray notes=new JSONArray();
+    boolean en=false;
+    int statusState=0; //0 loading 1 ready 2 listening 3 saved 4 empty 5 perm 6 error
+    String statusExtra="";
+    String s(String fa,String e){return en?e:fa;}
+    Typeface uiFont(){return en?null:font;}
+
+    int dp(int v){return (int)(v*getResources().getDisplayMetrics().density);}
+    GradientDrawable round(int color,int radius,int stroke){
+        GradientDrawable g=new GradientDrawable(); g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        if(stroke!=0)g.setStroke(dp(1),stroke);
+        return g;
+    }
+    GradientDrawable grad(int c1,int c2,int radius){
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{c1,c2});
+        g.setCornerRadius(dp(radius)); return g;
+    }
+    ObjectAnimator pulse;
+    void startPulse(){
+        stopPulse();
+        pulse=ObjectAnimator.ofPropertyValuesHolder(recBtn,
+            PropertyValuesHolder.ofFloat("scaleX",1f,1.08f,1f),
+            PropertyValuesHolder.ofFloat("scaleY",1f,1.08f,1f));
+        pulse.setDuration(900); pulse.setRepeatCount(ValueAnimator.INFINITE); pulse.start();
+    }
+    void stopPulse(){if(pulse!=null){pulse.cancel();pulse=null;}
+        if(recBtn!=null){recBtn.setScaleX(1f);recBtn.setScaleY(1f);}}
+    void styleRecBtn(){
+        if(recBtn==null)return;
+        recBtn.setBackground(recording?grad(DANGER,0xFFBE123C,60):grad(ACC,ACC2,60));
+        recBtn.setText(recording?s("⏹","⏹"):s("🎙","🎙"));
+        recBtn.setTextSize(34); recBtn.setTextColor(0xFF06231F);
+        recBtn.setElevation(dp(10));
+    }
+
+    protected void onCreate(Bundle b){
+        super.onCreate(b);
+        en=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("en",false);
+        try{font=Typeface.createFromAsset(getAssets(),"Vazirmatn.ttf");}catch(Exception e){}
+        loadNotes();
+        buildUi();
+        new Thread(this::initAsr).start();
+    }
+
+    void buildUi(){
+        getWindow().getDecorView().setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
+        ScrollView sv=new ScrollView(this); sv.setBackground(grad(0xFF0B1220,0xFF111C33,0));
+        sv.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
+        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
+        root.setPadding(dp(20),dp(24),dp(20),dp(24));
+        LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
+        TextView title=new TextView(this); title.setText(s("نوت ریکوردر","Note Recorder")); title.setTextSize(30); title.setTypeface(uiFont(),Typeface.BOLD);
+        title.setTextColor(TXT); if(uiFont()!=null)title.setTypeface(uiFont());
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
+        header.addView(title);
+        Button langBtn=new Button(this); langBtn.setText(en?"فارسی":"EN"); langBtn.setTextSize(14);
+        langBtn.setBackground(round(0xFF1B2A47,20,0xFF2A3D63)); langBtn.setTextColor(ACC); langBtn.setPadding(dp(16),dp(8),dp(16),dp(8));
+        if(font!=null)langBtn.setTypeface(font);
+        langBtn.setOnClickListener(v->{
+            en=!en;
+            getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("en",en).apply();
+            buildUi();
+        });
+        header.addView(langBtn);
+        root.addView(header);
+        status=new TextView(this); status.setText(statusText());
+        status.setTextColor(MUT); status.setTextSize(14); if(uiFont()!=null)status.setTypeface(uiFont());
+        root.addView(status);
+        recLabel=new TextView(this);
+        recLabel.setText(recording?s("در حال ضبط… برای پایان بزن","Recording… tap to stop"):s("برای ضبط بزن","Tap to record"));
+        recLabel.setTextColor(MUT); recLabel.setTextSize(14); recLabel.setGravity(Gravity.CENTER);
+        if(uiFont()!=null)recLabel.setTypeface(uiFont());
+        LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(-1,-2);
+        llp.topMargin=dp(28); recLabel.setLayoutParams(llp);
+        root.addView(recLabel);
+        recBtn=new Button(this);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(104),dp(104));
+        lp.gravity=Gravity.CENTER_HORIZONTAL;
+        lp.topMargin=dp(14); lp.bottomMargin=dp(30); recBtn.setLayoutParams(lp);
+        styleRecBtn();
+        if(recording)startPulse();
+        recBtn.setEnabled(ready);
+        recBtn.setOnClickListener(v->toggleRecord());
+        root.addView(recBtn);
+        fileBtn=new Button(this);
+        fileBtn.setText(s("🎵  تبدیل فایل صوتی","🎵  Transcribe audio file"));
+        fileBtn.setTextSize(16); fileBtn.setTextColor(ACC);
+        fileBtn.setBackground(round(0xFF1B2A47,20,0xFF2A3D63));
+        fileBtn.setPadding(dp(20),dp(14),dp(20),dp(14));
+        if(uiFont()!=null)fileBtn.setTypeface(uiFont());
+        LinearLayout.LayoutParams flp=new LinearLayout.LayoutParams(-1,-2);
+        flp.bottomMargin=dp(26); fileBtn.setLayoutParams(flp);
+        fileBtn.setEnabled(ready&&!fileBusy);
+        fileBtn.setOnClickListener(v->pickAudioFile());
+        root.addView(fileBtn);
+        listBox=new LinearLayout(this); listBox.setOrientation(LinearLayout.VERTICAL);
+        root.addView(listBox);
+        sv.addView(root); setContentView(sv);
+        renderNotes();
+    }
+
+    String statusText(){
+        switch(statusState){
+            case 1: return s("آماده‌ست؛ ضبط کن، متن ذخیره می‌شه. صدا ذخیره نمی‌شه.","Ready. Record and the text is saved. Audio is not stored.");
+            case 2: return s("دارم گوش می‌دم…","Listening…");
+            case 3: return s("ذخیره شد ✓","Saved ✓");
+            case 4: return s("متنی شنیده نشد؛ دوباره تلاش کن.","No speech heard. Try again.");
+            case 5: return s("اجازه میکروفون داده نشد.","Microphone permission denied.");
+            case 6: return s("خطا: ","Error: ")+statusExtra;
+            case 7: return s("در حال تبدیل فایل صوتی… ","Transcribing audio file… ")+statusExtra;
+            case 8: return s("این فایل صوتی پشتیبانی نمی‌شه یا خرابه.","This audio file is unsupported or corrupt.");
+            case 9: return s("تبدیل فایل لغو شد.","File transcription cancelled.");
+            default: return s("در حال آماده‌سازی مدل فارسی…","Preparing the Persian model…");
+        }
+    }
+    void setStatus(int state){statusState=state; if(status!=null)status.setText(statusText());}
+
+    void initAsr(){
+        try{
+            String a=copyAsset("fa.tzf"), v=copyAsset("silero_vad.onnx");
+            String r=asr.nativeInit(a,v);
+            runOnUiThread(()->{
+                if("ok".equals(r)){ready=true;setStatus(1);if(recBtn!=null)recBtn.setEnabled(true); if(fileBtn!=null)fileBtn.setEnabled(!fileBusy);}
+                else{statusExtra=r;setStatus(6);}
+            });
+        }catch(Exception e){ runOnUiThread(()->{statusExtra=e.getMessage();setStatus(6);}); }
+    }
+
+    String copyAsset(String name)throws Exception{
+        File f=new File(getFilesDir(),name);
+        if(f.exists()&&f.length()>0) return f.getAbsolutePath();
+        try(InputStream in=getAssets().open(name);OutputStream out=new FileOutputStream(f)){
+            byte[]buf=new byte[1<<16];int n;while((n=in.read(buf))>0)out.write(buf,0,n);
+        }
+        return f.getAbsolutePath();
+    }
+
+    void toggleRecord(){
+        if(recording){recording=false;stopPulse();recBtn.setText("…");recBtn.setEnabled(false);return;}
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;
+        }
+        recording=true; samples=new ArrayList<>();
+        styleRecBtn(); startPulse(); setStatus(2); if(recLabel!=null)recLabel.setText(s("در حال ضبط… برای پایان بزن","Recording… tap to stop"));
+        recThread=new Thread(this::recordLoop); recThread.start();
+    }
+
+    void recordLoop(){
+        int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_FLOAT);
+        AudioRecord ar=new AudioRecord(MediaRecorder.AudioSource.MIC,16000,
+            AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_FLOAT,Math.max(min,16000*4));
+        float[]buf=new float[4000];
+        ar.startRecording();
+        while(recording){
+            int n=ar.read(buf,0,buf.length,AudioRecord.READ_BLOCKING);
+            if(n>0) synchronized(samples){for(int i=0;i<n;i++)samples.add(buf[i]);}
+        }
+        ar.stop(); ar.release();
+        float[]audio; synchronized(samples){audio=new float[samples.size()];
+            for(int i=0;i<audio.length;i++)audio[i]=samples.get(i);}
+        samples=null; // صدا دور ریخته می‌شود، فقط متن می‌ماند
+        String json=asr.nativeTranscribe(audio);
+        String text=parseText(json);
+        runOnUiThread(()->{
+            stopPulse(); styleRecBtn(); recBtn.setEnabled(true); if(recLabel!=null)recLabel.setText(s("برای ضبط بزن","Tap to record"));
+            if(text.trim().isEmpty()){setStatus(4);return;}
+            try{
+                JSONObject note=new JSONObject();
+                note.put("text",text.trim());
+                note.put("time",System.currentTimeMillis());
+                JSONArray nn=new JSONArray(); nn.put(note);
+                for(int i=0;i<notes.length();i++)nn.put(notes.get(i));
+                notes=nn; saveNotes(); renderNotes();
+                setStatus(3);
+            }catch(Exception e){statusExtra=e.getMessage();setStatus(6);}
+        });
+    }
+
+    String parseText(String json){
+        StringBuilder sb=new StringBuilder();
+        if(json==null)return "";
+        for(String line:json.split("\n")){
+            line=line.trim(); if(line.isEmpty())continue;
+            try{
+                JSONArray arr=new JSONArray(line);
+                for(int i=0;i<arr.length();i++){
+                    String t=arr.getJSONObject(i).optString("text","");
+                    if(sb.length()>0&&!t.isEmpty())sb.append(' ');
+                    sb.append(t);
+                }
+            }catch(Exception ignored){}
+        }
+        return sb.toString();
+    }
+
+    void loadNotes(){
+        String s=getSharedPreferences("notes",MODE_PRIVATE).getString("data","[]");
+        try{notes=new JSONArray(s);}catch(Exception e){notes=new JSONArray();}
+    }
+    void saveNotes(){
+        getSharedPreferences("notes",MODE_PRIVATE).edit().putString("data",notes.toString()).apply();
+    }
+
+    void renderNotes(){
+        listBox.removeAllViews();
+        if(notes.length()==0){
+            TextView icon=new TextView(this);icon.setText("🎙");icon.setTextSize(44);
+            icon.setGravity(Gravity.CENTER);icon.setAlpha(0.5f);listBox.addView(icon);
+            TextView t=new TextView(this);t.setText(s("هنوز نوتی نیست.\nاولین ویس رو ضبط کن تا متنش اینجا بیاد.","No notes yet.\nRecord your first voice note and its text will appear here."));
+            t.setTextColor(MUT);t.setTextSize(15);t.setGravity(Gravity.CENTER);
+            t.setPadding(0,dp(10),0,0);
+            if(uiFont()!=null)t.setTypeface(uiFont());listBox.addView(t);return;
+        }
+        for(int i=0;i<notes.length();i++){
+            final int idx=i;
+            JSONObject note=notes.optJSONObject(i);
+            String text=note.optString("text","");
+            long time=note.optLong("time",0);
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(round(CARD,20,0xFF22345A));card.setPadding(dp(18),dp(16),dp(18),dp(14));card.setElevation(dp(4));
+            LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,-2);
+            clp.bottomMargin=dp(14);card.setLayoutParams(clp);
+            TextView tv=new TextView(this);tv.setText(text);tv.setTextColor(TXT);tv.setTextSize(17); tv.setLineSpacing(dp(4),1f);
+            if(font!=null)tv.setTypeface(font);card.addView(tv);
+            TextView dt=new TextView(this);
+            dt.setText(new SimpleDateFormat("yyyy/MM/dd HH:mm",Locale.US).format(new Date(time)));
+            dt.setTextColor(MUT);dt.setTextSize(12);card.addView(dt);
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+            row.addView(smallBtn(s("ارسال / نوت گوشی","Share / Notes"),v->share(text)));
+            row.addView(smallBtn(s("کپی","Copy"),v->{
+                ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("note",text));
+                Toast.makeText(this,s("کپی شد","Copied"),Toast.LENGTH_SHORT).show();
+            }));
+            row.addView(smallBtn(s("ویرایش","Edit"),v->editNote(idx,text)));
+            row.addView(smallBtn(s("حذف","Delete"),v->{
+                new AlertDialog.Builder(this).setTitle(s("حذف نوت؟","Delete note?"))
+                    .setPositiveButton(s("حذف","Delete"),(d,w)->{
+                        JSONArray nn=new JSONArray();
+                        for(int j=0;j<notes.length();j++)if(j!=idx)nn.put(notes.opt(j));
+                        notes=nn;saveNotes();renderNotes();
+                    }).setNegativeButton(s("نه","Cancel"),null).show();
+            }));
+            card.addView(row);
+            listBox.addView(card);
+        }
+    }
+
+    Button smallBtn(String label,View.OnClickListener l){
+        Button b=new Button(this);b.setText(label);b.setTextSize(13);
+        b.setBackground(round(0xFF1B2A47,14,0xFF2A3D63));b.setTextColor(ACC);b.setPadding(dp(6),dp(8),dp(6),dp(8));
+        if(uiFont()!=null)b.setTypeface(uiFont());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
+        lp.setMarginEnd(dp(6));b.setLayoutParams(lp);
+        b.setOnClickListener(l);return b;
+    }
+
+    void share(String text){
+        Intent i=new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,text);
+        startActivity(Intent.createChooser(i,s("ارسال نوت","Share note")));
+    }
+
+    void editNote(int idx,String text){
+        EditText et=new EditText(this);et.setText(text);
+        et.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        if(font!=null)et.setTypeface(font);
+        new AlertDialog.Builder(this).setTitle(s("ویرایش نوت","Edit note")).setView(et)
+            .setPositiveButton(s("ذخیره","Save"),(d,w)->{
+                try{notes.getJSONObject(idx).put("text",et.getText().toString());
+                    saveNotes();renderNotes();}catch(Exception ignored){}
+            }).setNegativeButton(s("نه","Cancel"),null).show();
+    }
+
+    public void onRequestPermissionsResult(int rc,String[]p,int[]g){
+        if(rc==1&&g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)toggleRecord();
+        else setStatus(5);
+    }
+
+    void pickAudioFile(){
+        if(fileBusy||recording)return;
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("audio/*");
+        try{startActivityForResult(i,2);}catch(Exception e){statusExtra=e.getMessage();setStatus(6);}
+    }
+
+    protected void onActivityResult(int rc,int res,Intent data){
+        super.onActivityResult(rc,res,data);
+        if(rc==2&&res==RESULT_OK&&data!=null&&data.getData()!=null){
+            Uri uri=data.getData();
+            fileBusy=true; fileCancel=false;
+            if(fileBtn!=null)fileBtn.setEnabled(false);
+            if(recBtn!=null)recBtn.setEnabled(false);
+            prog=new ProgressDialog(this);
+            prog.setTitle(s("تبدیل فایل صوتی","Transcribe audio file"));
+            prog.setMessage(s("در حال خواندن فایل…","Reading file…"));
+            prog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+            prog.setMax(100); prog.setCancelable(false);
+            prog.setButton(DialogInterface.BUTTON_NEGATIVE,s("لغو","Cancel"),(d,w)->{fileCancel=true;});
+            prog.show();
+            setStatus(7);
+            new Thread(()->transcribeFile(uri)).start();
+        }
+    }
+
+    void fileProgress(int pct,String msg){
+        runOnUiThread(()->{
+            statusExtra=pct+"٪"; if(en)statusExtra=pct+"%";
+            setStatus(7);
+            if(prog!=null&&prog.isShowing()){prog.setProgress(pct); if(msg!=null)prog.setMessage(msg);}
+        });
+    }
+
+    void fileDone(String text,int errState){
+        runOnUiThread(()->{
+            fileBusy=false;
+            if(prog!=null&&prog.isShowing())prog.dismiss();
+            if(fileBtn!=null)fileBtn.setEnabled(ready);
+            if(recBtn!=null)recBtn.setEnabled(ready);
+            if(errState!=0){setStatus(errState);return;}
+            if(text==null||text.trim().isEmpty()){setStatus(4);return;}
+            try{
+                JSONObject note=new JSONObject();
+                note.put("text",text.trim());
+                note.put("time",System.currentTimeMillis());
+                JSONArray nn=new JSONArray(); nn.put(note);
+                for(int i=0;i<notes.length();i++)nn.put(notes.get(i));
+                notes=nn; saveNotes(); renderNotes(); setStatus(3);
+            }catch(Exception e){statusExtra=e.getMessage();setStatus(6);}
+        });
+    }
+
+    void transcribeFile(Uri uri){
+        float[] audio;
+        try{
+            audio=decodeTo16kMono(uri);
+        }catch(Exception e){
+            fileDone(null,fileCancel?9:8); return;
+        }
+        if(fileCancel){fileDone(null,9);return;}
+        if(audio==null||audio.length<1600){fileDone(null,8);return;}
+        // chunk into 60s pieces, transcribe sequentially
+        int chunk=16000*60;
+        StringBuilder all=new StringBuilder();
+        int totalChunks=(audio.length+chunk-1)/chunk;
+        for(int c=0;c<totalChunks;c++){
+            if(fileCancel){fileDone(null,9);return;}
+            int from=c*chunk, len=Math.min(chunk,audio.length-from);
+            float[] part=new float[len];
+            System.arraycopy(audio,from,part,0,len);
+            String t=parseText(asr.nativeTranscribe(part)).trim();
+            if(!t.isEmpty()){if(all.length()>0)all.append(' ');all.append(t);}
+            int pct=50+(int)(50.0*(c+1)/totalChunks);
+            fileProgress(pct,s("در حال تبدیل متن…","Transcribing…"));
+        }
+        fileDone(all.toString(),0);
+    }
+
+    float[] decodeTo16kMono(Uri uri)throws Exception{
+        MediaExtractor ex=new MediaExtractor();
+        ex.setDataSource(this,uri,null);
+        int track=-1; MediaFormat fmt=null;
+        for(int i=0;i<ex.getTrackCount();i++){
+            MediaFormat f=ex.getTrackFormat(i);
+            String mime=f.getString(MediaFormat.KEY_MIME);
+            if(mime!=null&&mime.startsWith("audio/")){track=i;fmt=f;break;}
+        }
+        if(track<0){ex.release();throw new Exception("no audio track");}
+        ex.selectTrack(track);
+        String mime=fmt.getString(MediaFormat.KEY_MIME);
+        int srcRate=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+        int srcCh=fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT):1;
+        long durUs=fmt.containsKey(MediaFormat.KEY_DURATION)?fmt.getLong(MediaFormat.KEY_DURATION):0;
+        MediaCodec codec=MediaCodec.createDecoderByType(mime);
+        codec.configure(fmt,null,null,0);
+        codec.start();
+        // growable mono float buffer at source rate
+        float[] mono=new float[1<<20]; int monoLen=0;
+        MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+        boolean inputDone=false, outputDone=false;
+        long lastPct=-1;
+        while(!outputDone){
+            if(fileCancel){codec.stop();codec.release();ex.release();throw new Exception("cancelled");}
+            if(!inputDone){
+                int inIdx=codec.dequeueInputBuffer(10000);
+                if(inIdx>=0){
+                    java.nio.ByteBuffer in=codec.getInputBuffer(inIdx);
+                    int size=ex.readSampleData(in,0);
+                    if(size<0){
+                        codec.queueInputBuffer(inIdx,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                        inputDone=true;
+                    }else{
+                        codec.queueInputBuffer(inIdx,0,size,ex.getSampleTime(),0);
+                        ex.advance();
+                    }
+                }
+            }
+            int outIdx=codec.dequeueOutputBuffer(info,10000);
+            if(outIdx>=0){
+                java.nio.ByteBuffer out=codec.getOutputBuffer(outIdx);
+                MediaFormat of=codec.getOutputFormat();
+                int ch=of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?of.getInteger(MediaFormat.KEY_CHANNEL_COUNT):srcCh;
+                int pcmEnc=of.containsKey(MediaFormat.KEY_PCM_ENCODING)?of.getInteger(MediaFormat.KEY_PCM_ENCODING):AudioFormat.ENCODING_PCM_16BIT;
+                if(info.size>0&&out!=null){
+                    out.position(info.offset); out.limit(info.offset+info.size);
+                    if(pcmEnc==AudioFormat.ENCODING_PCM_FLOAT){
+                        java.nio.FloatBuffer fb=out.asFloatBuffer();
+                        int frames=fb.remaining()/ch;
+                        if(monoLen+frames>mono.length)mono=Arrays.copyOf(mono,Math.max(mono.length*2,monoLen+frames));
+                        for(int fr=0;fr<frames;fr++){
+                            float sum=0; for(int c=0;c<ch;c++)sum+=fb.get();
+                            mono[monoLen++]=sum/ch;
+                        }
+                    }else{ // 16-bit PCM
+                        java.nio.ShortBuffer sb=out.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer();
+                        int frames=sb.remaining()/ch;
+                        if(monoLen+frames>mono.length)mono=Arrays.copyOf(mono,Math.max(mono.length*2,monoLen+frames));
+                        for(int fr=0;fr<frames;fr++){
+                            float sum=0; for(int c=0;c<ch;c++)sum+=sb.get()/32768f;
+                            mono[monoLen++]=sum/ch;
+                        }
+                    }
+                    if(durUs>0){
+                        long pct=Math.min(49,info.presentationTimeUs*50/durUs);
+                        if(pct!=lastPct){lastPct=pct;fileProgress((int)pct,s("در حال خواندن فایل…","Reading file…"));}
+                    }
+                }
+                codec.releaseOutputBuffer(outIdx,false);
+                if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)outputDone=true;
+            }
+        }
+        codec.stop(); codec.release(); ex.release();
+        if(monoLen==0)throw new Exception("empty audio");
+        if(srcRate==16000)return Arrays.copyOf(mono,monoLen);
+        // linear resample to 16kHz
+        int outLen=(int)((long)monoLen*16000/srcRate);
+        float[] res=new float[outLen];
+        double ratio=(double)srcRate/16000.0;
+        for(int i=0;i<outLen;i++){
+            double pos=i*ratio; int idx=(int)pos; double frac=pos-idx;
+            float a=mono[Math.min(idx,monoLen-1)];
+            float b=mono[Math.min(idx+1,monoLen-1)];
+            res[i]=(float)(a+(b-a)*frac);
+        }
+        return res;
+    }
+
+}
