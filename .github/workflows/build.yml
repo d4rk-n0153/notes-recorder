@@ -67,10 +67,15 @@ jobs:
             build/note-recorder-arm64-v8a.apk
             build/note-recorder-armeabi-v7a.apk
 
-      - name: Create GitHub Release with APKs (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Get app version
+        id: version
+        run: echo "version=$(grep -o 'versionName=\"[^\"]*\"' AndroidManifest.xml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Note Recorder v${{ steps.version.outputs.version }}
           files: |
             build/note-recorder-universal.apk
             build/note-recorder-arm64-v8a.apk
