@@ -11,9 +11,9 @@ python3 ../patch-ct2.py ct2-src
 [ -d sp-src ] || git clone --depth 1 --branch v0.2.1 https://github.com/google/sentencepiece.git sp-src
 build_abi(){
   abi=$1; tag=$2
-  cmake -S ct2-src -B ct2-build-$tag -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DWITH_MKL=OFF -DWITH_DNNL=OFF -DWITH_OPENBLAS=OFF -DWITH_RUY=ON -DOPENMP_RUNTIME=COMP -DENABLE_CPU_DISPATCH=OFF -DBUILD_SHARED_LIBS=OFF -DWITH_CUDA=OFF -DBUILD_CLI=OFF -DBUILD_TESTS=OFF
+  cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -S ct2-src -B ct2-build-$tag -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DWITH_MKL=OFF -DWITH_DNNL=OFF -DWITH_OPENBLAS=OFF -DWITH_RUY=ON -DOPENMP_RUNTIME=COMP -DENABLE_CPU_DISPATCH=OFF -DBUILD_SHARED_LIBS=OFF -DWITH_CUDA=OFF -DBUILD_CLI=OFF -DBUILD_TESTS=OFF
   cmake --build ct2-build-$tag -j4
-  cmake -S sp-src -B sp-build-$tag -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DSPM_ENABLE_TCMALLOC=OFF -DSPM_ENABLE_SHARED=OFF -DSPM_BUILD_TEST=OFF
+  cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -S sp-src -B sp-build-$tag -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DSPM_ENABLE_TCMALLOC=OFF -DSPM_ENABLE_SHARED=OFF -DSPM_BUILD_TEST=OFF
   cmake --build sp-build-$tag -j4 --target sentencepiece-static || true
   [ -f sp-build-$tag/src/libsentencepiece.a ]
 }
