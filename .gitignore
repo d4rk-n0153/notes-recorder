@@ -8,3 +8,5 @@ assets/fa.tzf.gz
 assets/silero_vad.onnx
 assets/silero_vad.onnx.gz
 assets/Vazirmatn.ttf
+assets/campplus.onnx
+build-deps/

@@ -22,6 +22,15 @@ HF=https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models
 mkdir -p assets
 [ -f assets/fa.tzf ] || { curl -fL "$HF/fa.tzf.gz" -o assets/fa.tzf.gz && gzip -df assets/fa.tzf.gz; }
 [ -f assets/silero_vad.onnx ] || { curl -fL "$HF/silero_vad.onnx.gz" -o assets/silero_vad.onnx.gz && gzip -df assets/silero_vad.onnx.gz; }
+# Speaker embedding model CAM++ (3D-Speaker, Apache-2.0) for diarization
+[ -f assets/campplus.onnx ] || curl -fL "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx" -o assets/campplus.onnx
+# ONNX Runtime Android (MIT) — Java API + native libs for both ABIs
+ORT_VER=1.20.0
+if [ ! -f build-deps/onnxruntime/classes.jar ]; then
+  mkdir -p build-deps/onnxruntime
+  curl -fL "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VER/onnxruntime-android-$ORT_VER.aar" -o build-deps/ort.aar
+  (cd build-deps/onnxruntime && unzip -oq ../ort.aar classes.jar 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*')
+fi
 [ -f assets/Vazirmatn.ttf ] || curl -fL "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" -o assets/Vazirmatn.ttf
 TINYASR=${TINYASR_DIR:-$HOME/workspace/tools/tinyasr}
 for t in aarch64-linux-android armv7-linux-androideabi; do
@@ -36,11 +45,13 @@ $NDK/armv7a-linux-androideabi26-clang -O2 -fPIC -shared -I$TINYASR/include \
   jni/voicenote.c $TINYASR/target/armv7-linux-androideabi/release/libtinyasr.a \
   -o lib/armeabi-v7a/libvoicenote.so -lm -ldl -llog
 $NDK/llvm-strip lib/arm64-v8a/libvoicenote.so lib/armeabi-v7a/libvoicenote.so
+cp build-deps/onnxruntime/jni/arm64-v8a/libonnxruntime*.so lib/arm64-v8a/
+cp build-deps/onnxruntime/jni/armeabi-v7a/libonnxruntime*.so lib/armeabi-v7a/
 # java
-javac -encoding UTF-8 -source 17 -target 17 -classpath $ANDROID_JAR \
+javac -encoding UTF-8 -source 17 -target 17 -classpath $ANDROID_JAR:build-deps/onnxruntime/classes.jar \
   -d build/classes $(find src -name '*.java')
 $BT/d8 --lib $ANDROID_JAR --min-api 26 --output build/dex \
-  $(find build/classes -name '*.class')
+  $(find build/classes -name '*.class') build-deps/onnxruntime/classes.jar
 if [ ! -f debug.keystore ]; then
   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \

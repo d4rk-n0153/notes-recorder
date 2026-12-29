@@ -40,6 +40,8 @@ public class MainActivity extends Activity {
     String livePartial="";
     JSONArray notes=new JSONArray();
     boolean en=false;
+    boolean diarize=true;
+    Diarizer diarizer=null;
     int statusState=0; //0 loading 1 ready 2 listening 3 saved 4 empty 5 perm 6 error
     String statusExtra="";
     String s(String fa,String e){return en?e:fa;}
@@ -77,6 +79,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         en=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("en",false);
+        diarize=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("diarize",true);
         try{font=Typeface.createFromAsset(getAssets(),"Vazirmatn.ttf");}catch(Exception e){}
         loadNotes();
         buildUi();
@@ -113,6 +116,18 @@ public class MainActivity extends Activity {
             getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("en",en).apply();
             buildUi();
         });
+        Button diarBtn=new Button(this);
+        diarBtn.setText(s(diarize?"👥 گوینده: روشن":"👥 گوینده: خاموش",diarize?"👥 Speakers: on":"👥 Speakers: off"));
+        diarBtn.setTextSize(12);
+        diarBtn.setBackground(round(diarize?0xFF134E4A:0xFF1B2A47,16,0)); diarBtn.setTextColor(ACC);
+        diarBtn.setPadding(dp(10),dp(6),dp(10),dp(6)); diarBtn.setMinHeight(dp(36)); diarBtn.setMinimumHeight(dp(36));
+        if(uiFont()!=null)diarBtn.setTypeface(uiFont());
+        diarBtn.setOnClickListener(v->{
+            diarize=!diarize;
+            getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("diarize",diarize).apply();
+            buildUi();
+        });
+        header.addView(diarBtn);
         header.addView(langBtn);
         header.setPadding(dp(20),dp(24),dp(20),dp(8));
         header.setBackgroundColor(0xFF0B1220);
@@ -269,6 +284,7 @@ public class MainActivity extends Activity {
         try{
             String a=copyAsset("fa.tzf"), v=copyAsset("silero_vad.onnx");
             String r=asr.nativeInit(a,v);
+            try{ diarizer=new Diarizer(copyAsset("campplus.onnx")); }catch(Exception ignored){ diarizer=null; }
             runOnUiThread(()->{
                 if("ok".equals(r)){ready=true;setStatus(1);if(recBtn!=null)recBtn.setEnabled(true); if(fileBtn!=null)fileBtn.setEnabled(!fileBusy);}
                 else{statusExtra=r;setStatus(6);}
@@ -379,7 +395,7 @@ public class MainActivity extends Activity {
                 float gain=Math.min(0.9f/peak,3.0f);
                 for(int i=0;i<trimmed.length;i++)trimmed[i]*=gain;
             }
-            try{text=parseText(asr.nativeTranscribe(trimmed)).trim();}catch(Exception ignored){}
+            try{text=transcribeLabelled(trimmed);}catch(Exception ignored){}
         }
         if(text.isEmpty())text=liveFinal;
         final String finalText=text, finalError=error;
@@ -457,6 +473,34 @@ public class MainActivity extends Activity {
                 liveText.setText(liveDisplay); liveText.setTextColor(TXT);
             }
         });
+    }
+
+    // تبدیل با برچسب گوینده؛ اگر خاموش/خطا/یک گوینده، متن ساده برمی‌گردد
+    String transcribeLabelled(float[] audio){
+        if(diarize&&diarizer!=null){
+            try{
+                java.util.List<Diarizer.Seg> segs=diarizer.diarize(audio);
+                java.util.Set<Integer> speakers=new java.util.HashSet<>();
+                for(Diarizer.Seg sg:segs)speakers.add(sg.speaker);
+                if(segs.size()>1&&speakers.size()>1){
+                    StringBuilder sb=new StringBuilder();
+                    int curSpeaker=-1;
+                    for(Diarizer.Seg sg:segs){
+                        int a=Math.max(0,sg.start-3200), b=Math.min(audio.length,sg.end+3200);
+                        String txt=parseText(asr.nativeTranscribe(java.util.Arrays.copyOfRange(audio,a,b))).trim();
+                        if(txt.isEmpty())continue;
+                        if(sg.speaker!=curSpeaker){
+                            if(sb.length()>0)sb.append("\n");
+                            sb.append(s("شخص ","Speaker ")).append(faDigits(String.valueOf(sg.speaker+1))).append(": ");
+                            curSpeaker=sg.speaker;
+                        }else sb.append(' ');
+                        sb.append(txt);
+                    }
+                    if(sb.length()>0)return sb.toString();
+                }
+            }catch(Exception ignored){}
+        }
+        return parseText(asr.nativeTranscribe(audio)).trim();
     }
 
     String parseText(String json){
@@ -650,11 +694,9 @@ public class MainActivity extends Activity {
         // برش‌های ۶۰ثانیه‌ای قبلی کلمات روی مرز برش را خراب/حذف می‌کرد.
         fileProgress(55,s("در حال تبدیل متن…","Transcribing…"));
         try{asr.nativeLiveFinish();}catch(Exception ignored){} // جلسه زنده باز نماند
-        String raw;
-        try{raw=asr.nativeTranscribe(audio);}
+        String text;
+        try{text=transcribeLabelled(audio);}
         catch(Exception e){fileDone(null,8,e.getMessage()!=null?e.getMessage():e.toString());return;}
-        if(raw!=null&&raw.startsWith("ERR:")){fileDone(null,8,raw.substring(4));return;}
-        String text=parseText(raw).trim();
         if(fileCancel){fileDone(null,9);return;}
         fileProgress(100,s("در حال تبدیل متن…","Transcribing…"));
         fileDone(text,0);
