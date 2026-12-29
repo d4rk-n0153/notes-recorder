@@ -49,8 +49,10 @@ fi
 # three APK variants: universal (both ABIs), arm64-v8a only, armeabi-v7a only
 make_apk() {  # $1 = output name, rest = lib dirs to include
   local out=$1; shift
+  $BT/aapt2 compile --dir res -o build/res.zip
   $BT/aapt2 link -o build/app-unsigned.apk -I $ANDROID_JAR \
-    --manifest AndroidManifest.xml -A assets --min-sdk-version 26 --target-sdk-version 34
+    --manifest AndroidManifest.xml -A assets --min-sdk-version 26 --target-sdk-version 34 \
+    build/res.zip
   (cd build/dex && zip -q ../app-unsigned.apk classes.dex)
   zip -q -r build/app-unsigned.apk "$@"
   $BT/zipalign -f -p 4 build/app-unsigned.apk build/app-aligned.apk

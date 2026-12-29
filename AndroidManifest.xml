@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ir.ali.voicenote" android:versionCode="5" android:versionName="1.4">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ir.ali.voicenote" android:versionCode="6" android:versionName="1.5">
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
-    <application android:label="نوت ریکوردر" android:theme="@android:style/Theme.Material.NoActionBar"
+    <application android:label="نوت ریکوردر" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true" android:allowBackup="true">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden">

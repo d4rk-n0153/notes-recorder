@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- white note card -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36,24 h36 a8,8 0 0 1 8,8 v44 a8,8 0 0 1 -8,8 h-36 a8,8 0 0 1 -8,-8 v-44 a8,8 0 0 1 8,-8 z"/>
+    <!-- microphone capsule -->
+    <path android:fillColor="#0D9488"
+        android:pathData="M49,32 a5,5 0 0 1 10,0 v12 a5,5 0 0 1 -10,0 z"/>
+    <!-- microphone arc + stem -->
+    <path android:strokeColor="#0D9488" android:strokeWidth="3.5"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M43,44 a11,11 0 0 0 22,0 M54,55 v6"/>
+    <!-- text lines -->
+    <path android:strokeColor="#14B8A6" android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M40,70 h28 M40,78 h19"/>
+    <!-- record dot -->
+    <path android:fillColor="#F43F5E"
+        android:pathData="M72,30 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"/>
+</vector>

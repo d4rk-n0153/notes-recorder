@@ -27,6 +27,11 @@ public class MainActivity extends Activity {
     Asr asr=new Asr();
     volatile boolean recording=false, ready=false, fileBusy=false, fileCancel=false;
     Button fileBtn;
+    WaveformView wave;
+    TextView timer;
+    long recStart=0;
+    Handler uiHandler=new Handler(Looper.getMainLooper());
+    Runnable tick;
     ProgressDialog prog;
     Thread recThread;
     List<Float> samples;
@@ -60,7 +65,7 @@ public class MainActivity extends Activity {
         if(recBtn!=null){recBtn.setScaleX(1f);recBtn.setScaleY(1f);}}
     void styleRecBtn(){
         if(recBtn==null)return;
-        recBtn.setBackground(recording?grad(DANGER,0xFFBE123C,60):grad(ACC,ACC2,60));
+        recBtn.setBackground(recording?grad(DANGER,0xFFBE123C,24):grad(ACC,ACC2,60));
         recBtn.setText(recording?s("⏹","⏹"):s("🎙","🎙"));
         recBtn.setTextSize(34); recBtn.setTextColor(0xFF06231F);
         recBtn.setElevation(dp(10));
@@ -76,20 +81,26 @@ public class MainActivity extends Activity {
     }
 
     void buildUi(){
-        getWindow().getDecorView().setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
-        ScrollView sv=new ScrollView(this); sv.setBackground(grad(0xFF0B1220,0xFF111C33,0));
-        sv.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
+        int dir=en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL;
+        getWindow().getDecorView().setLayoutDirection(dir);
+        FrameLayout frame=new FrameLayout(this);
+        frame.setBackground(grad(0xFF0B1220,0xFF101B31,0));
+        frame.setLayoutDirection(dir);
+        ScrollView sv=new ScrollView(this);
+        sv.setLayoutDirection(dir);
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
-        root.setPadding(dp(20),dp(24),dp(20),dp(24));
+        root.setLayoutDirection(dir);
+        root.setPadding(dp(20),dp(28),dp(20),dp(210));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
-        TextView title=new TextView(this); title.setText(s("نوت ریکوردر","Note Recorder")); title.setTextSize(30); title.setTypeface(uiFont(),Typeface.BOLD);
-        title.setTextColor(TXT); if(uiFont()!=null)title.setTypeface(uiFont());
+        header.setLayoutDirection(dir); header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=new TextView(this); title.setText(s("نوت ریکوردر","Note Recorder"));
+        title.setTextSize(26); title.setTextColor(TXT);
+        if(uiFont()!=null)title.setTypeface(uiFont(),Typeface.BOLD); else title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
         header.addView(title);
-        Button langBtn=new Button(this); langBtn.setText(en?"فارسی":"EN"); langBtn.setTextSize(14);
-        langBtn.setBackground(round(0xFF1B2A47,20,0xFF2A3D63)); langBtn.setTextColor(ACC); langBtn.setPadding(dp(16),dp(8),dp(16),dp(8));
+        Button langBtn=new Button(this); langBtn.setText(en?"فارسی":"EN"); langBtn.setTextSize(13);
+        langBtn.setBackground(round(0xFF1B2A47,16,0)); langBtn.setTextColor(ACC);
+        langBtn.setPadding(dp(14),dp(6),dp(14),dp(6)); langBtn.setMinHeight(dp(36)); langBtn.setMinimumHeight(dp(36));
         if(font!=null)langBtn.setTypeface(font);
         langBtn.setOnClickListener(v->{
             en=!en;
@@ -99,39 +110,118 @@ public class MainActivity extends Activity {
         header.addView(langBtn);
         root.addView(header);
         status=new TextView(this); status.setText(statusText());
-        status.setTextColor(MUT); status.setTextSize(14); if(uiFont()!=null)status.setTypeface(uiFont());
+        status.setTextColor(MUT); status.setTextSize(13);
+        if(uiFont()!=null)status.setTypeface(uiFont());
+        LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(-1,-2);
+        stp.topMargin=dp(6); stp.bottomMargin=dp(20); status.setLayoutParams(stp);
         root.addView(status);
+        listBox=new LinearLayout(this); listBox.setOrientation(LinearLayout.VERTICAL);
+        listBox.setLayoutDirection(dir);
+        root.addView(listBox);
+        sv.addView(root);
+        frame.addView(sv,new FrameLayout.LayoutParams(-1,-1));
+        // نوار ضبط ثابت پایین صفحه، در محدوده شست
+        LinearLayout bar=new LinearLayout(this); bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setLayoutDirection(dir);
+        bar.setBackground(round(0xF2131E33,28,0));
+        bar.setPadding(dp(20),dp(14),dp(20),dp(22));
+        bar.setElevation(dp(16));
+        wave=new WaveformView(this);
+        wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
+        bar.addView(wave);
+        timer=new TextView(this); timer.setText(faDigits("00:00"));
+        timer.setTextColor(recording?DANGER:MUT); timer.setTextSize(15);
+        timer.setGravity(Gravity.CENTER);
+        if(uiFont()!=null)timer.setTypeface(uiFont(),Typeface.BOLD);
+        bar.addView(timer);
         recLabel=new TextView(this);
         recLabel.setText(recording?s("در حال ضبط… برای پایان بزن","Recording… tap to stop"):s("برای ضبط بزن","Tap to record"));
-        recLabel.setTextColor(MUT); recLabel.setTextSize(14); recLabel.setGravity(Gravity.CENTER);
+        recLabel.setTextColor(MUT); recLabel.setTextSize(13); recLabel.setGravity(Gravity.CENTER);
         if(uiFont()!=null)recLabel.setTypeface(uiFont());
-        LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(-1,-2);
-        llp.topMargin=dp(28); recLabel.setLayoutParams(llp);
-        root.addView(recLabel);
+        bar.addView(recLabel);
+        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(dir); row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
+        rowLp.topMargin=dp(10); row.setLayoutParams(rowLp);
+        fileBtn=new Button(this);
+        fileBtn.setText(s("🎵 فایل صوتی","🎵 Audio file"));
+        fileBtn.setTextSize(14); fileBtn.setTextColor(ACC);
+        fileBtn.setBackground(round(0xFF1B2A47,20,0));
+        fileBtn.setPadding(dp(14),dp(12),dp(14),dp(12));
+        if(uiFont()!=null)fileBtn.setTypeface(uiFont());
+        fileBtn.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
+        fileBtn.setEnabled(ready&&!fileBusy&&!recording);
+        fileBtn.setOnClickListener(v->pickAudioFile());
+        row.addView(fileBtn);
         recBtn=new Button(this);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(104),dp(104));
-        lp.gravity=Gravity.CENTER_HORIZONTAL;
-        lp.topMargin=dp(14); lp.bottomMargin=dp(30); recBtn.setLayoutParams(lp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(76),dp(76));
+        lp.setMarginStart(dp(16)); lp.setMarginEnd(dp(16));
+        recBtn.setLayoutParams(lp);
         styleRecBtn();
         if(recording)startPulse();
         recBtn.setEnabled(ready);
         recBtn.setOnClickListener(v->toggleRecord());
-        root.addView(recBtn);
-        fileBtn=new Button(this);
-        fileBtn.setText(s("🎵  تبدیل فایل صوتی","🎵  Transcribe audio file"));
-        fileBtn.setTextSize(16); fileBtn.setTextColor(ACC);
-        fileBtn.setBackground(round(0xFF1B2A47,20,0xFF2A3D63));
-        fileBtn.setPadding(dp(20),dp(14),dp(20),dp(14));
-        if(uiFont()!=null)fileBtn.setTypeface(uiFont());
-        LinearLayout.LayoutParams flp=new LinearLayout.LayoutParams(-1,-2);
-        flp.bottomMargin=dp(26); fileBtn.setLayoutParams(flp);
-        fileBtn.setEnabled(ready&&!fileBusy);
-        fileBtn.setOnClickListener(v->pickAudioFile());
-        root.addView(fileBtn);
-        listBox=new LinearLayout(this); listBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(listBox);
-        sv.addView(root); setContentView(sv);
+        row.addView(recBtn);
+        View spacer=new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
+        row.addView(spacer);
+        bar.addView(row);
+        FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        blp.setMargins(dp(12),0,dp(12),dp(12));
+        frame.addView(bar,blp);
+        setContentView(frame);
         renderNotes();
+    }
+
+    String faDigits(String t){
+        if(en)return t;
+        StringBuilder sb=new StringBuilder();
+        for(char c:t.toCharArray())sb.append(c>='0'&&c<='9'?(char)('۰'+c-'0'):c);
+        return sb.toString();
+    }
+    // تبدیل میلادی به شمسی (الگوریتم تقویم جلالی)
+    String jalaliDate(long time){
+        Calendar cal=Calendar.getInstance(); cal.setTimeInMillis(time);
+        if(en)return new SimpleDateFormat("yyyy/MM/dd HH:mm",Locale.US).format(new Date(time));
+        int gy=cal.get(Calendar.YEAR),gm=cal.get(Calendar.MONTH)+1,gd=cal.get(Calendar.DAY_OF_MONTH);
+        int[] gdm={0,31,59,90,120,151,181,212,243,273,304,334};
+        int jy=(gy<=1600)?0:979; gy-=(gy<=1600)?621:1600;
+        int gy2=(gm>2)?gy+1:gy;
+        int days=365*gy+(gy2+3)/4-(gy2+99)/100+(gy2+399)/400-80+gd+gdm[gm-1];
+        jy+=33*(days/12053); days%=12053;
+        jy+=4*(days/1461); days%=1461;
+        if(days>365){jy+=(days-1)/365; days=(days-1)%365;}
+        int jm,jd;
+        if(days<186){jm=1+days/31; jd=1+days%31;}
+        else{jm=7+(days-186)/30; jd=1+(days-186)%30;}
+        String hm=String.format(Locale.US,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
+        return faDigits(jy+"/"+String.format(Locale.US,"%02d/%02d",jm,jd)+" "+hm);
+    }
+
+    class WaveformView extends View{
+        final ArrayDeque<Float> levels=new ArrayDeque<>();
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        WaveformView(Context c){super(c); paint.setStrokeCap(Paint.Cap.ROUND);}
+        void push(float level){
+            synchronized(levels){levels.addLast(Math.min(1f,level)); while(levels.size()>56)levels.removeFirst();}
+            postInvalidate();
+        }
+        void clear(){synchronized(levels){levels.clear();} postInvalidate();}
+        protected void onDraw(Canvas cv){
+            super.onDraw(cv);
+            int w=getWidth(),h=getHeight(); if(w==0)return;
+            int bars=56; float step=(float)w/bars;
+            paint.setStrokeWidth(Math.max(dp(3),step*0.45f));
+            List<Float> copy; synchronized(levels){copy=new ArrayList<>(levels);}
+            for(int i=0;i<bars;i++){
+                float lv=i<copy.size()?copy.get(copy.size()-1-i):0f;
+                float bh=Math.max(dp(3),lv*(h-dp(6)));
+                float x=en? w-(i+0.5f)*step : (i+0.5f)*step;
+                paint.setColor(recording?DANGER:(lv>0?ACC:0xFF2A3D63));
+                paint.setAlpha(lv>0?255:140);
+                cv.drawLine(x,(h-bh)/2f,x,(h+bh)/2f,paint);
+            }
+        }
     }
 
     String statusText(){
@@ -177,6 +267,17 @@ public class MainActivity extends Activity {
         }
         recording=true; samples=new ArrayList<>();
         styleRecBtn(); startPulse(); setStatus(2); if(recLabel!=null)recLabel.setText(s("در حال ضبط… برای پایان بزن","Recording… tap to stop"));
+        if(fileBtn!=null)fileBtn.setEnabled(false);
+        if(wave!=null)wave.clear();
+        recStart=System.currentTimeMillis();
+        if(timer!=null)timer.setTextColor(DANGER);
+        tick=new Runnable(){public void run(){
+            if(!recording)return;
+            long sec=(System.currentTimeMillis()-recStart)/1000;
+            if(timer!=null)timer.setText(faDigits(String.format(Locale.US,"%02d:%02d",sec/60,sec%60)));
+            uiHandler.postDelayed(this,250);
+        }};
+        uiHandler.post(tick);
         recThread=new Thread(this::recordLoop); recThread.start();
     }
 
@@ -188,7 +289,8 @@ public class MainActivity extends Activity {
         ar.startRecording();
         while(recording){
             int n=ar.read(buf,0,buf.length,AudioRecord.READ_BLOCKING);
-            if(n>0) synchronized(samples){for(int i=0;i<n;i++)samples.add(buf[i]);}
+            if(n>0){float peak=0; synchronized(samples){for(int i=0;i<n;i++){samples.add(buf[i]);peak=Math.max(peak,Math.abs(buf[i]));}}
+                if(wave!=null)wave.push(peak);}
         }
         ar.stop(); ar.release();
         float[]audio; synchronized(samples){audio=new float[samples.size()];
@@ -198,6 +300,8 @@ public class MainActivity extends Activity {
         String text=parseText(json);
         runOnUiThread(()->{
             stopPulse(); styleRecBtn(); recBtn.setEnabled(true); if(recLabel!=null)recLabel.setText(s("برای ضبط بزن","Tap to record"));
+            if(fileBtn!=null)fileBtn.setEnabled(ready&&!fileBusy);
+            if(timer!=null){timer.setText(faDigits("00:00"));timer.setTextColor(MUT);}
             if(text.trim().isEmpty()){setStatus(4);return;}
             try{
                 JSONObject note=new JSONObject();
@@ -239,10 +343,10 @@ public class MainActivity extends Activity {
     void renderNotes(){
         listBox.removeAllViews();
         if(notes.length()==0){
-            TextView icon=new TextView(this);icon.setText("🎙");icon.setTextSize(44);
+            TextView icon=new TextView(this);icon.setText("〰 🎙 〰");icon.setTextSize(30);icon.setTextColor(ACC);
             icon.setGravity(Gravity.CENTER);icon.setAlpha(0.5f);listBox.addView(icon);
             TextView t=new TextView(this);t.setText(s("هنوز نوتی نیست.\nاولین ویس رو ضبط کن تا متنش اینجا بیاد.","No notes yet.\nRecord your first voice note and its text will appear here."));
-            t.setTextColor(MUT);t.setTextSize(15);t.setGravity(Gravity.CENTER);
+            t.setTextColor(MUT);t.setTextSize(16);t.setLineSpacing(0,1.6f);t.setGravity(Gravity.CENTER);
             t.setPadding(0,dp(10),0,0);
             if(uiFont()!=null)t.setTypeface(uiFont());listBox.addView(t);return;
         }
@@ -252,14 +356,23 @@ public class MainActivity extends Activity {
             String text=note.optString("text","");
             long time=note.optLong("time",0);
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(round(CARD,20,0xFF22345A));card.setPadding(dp(18),dp(16),dp(18),dp(14));card.setElevation(dp(4));
+            card.setBackground(round(0xFF182642,20,0));card.setPadding(dp(18),dp(16),dp(18),dp(12));card.setElevation(dp(3));
             LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,-2);
             clp.bottomMargin=dp(14);card.setLayoutParams(clp);
-            TextView tv=new TextView(this);tv.setText(text);tv.setTextColor(TXT);tv.setTextSize(17); tv.setLineSpacing(dp(4),1f);
-            if(font!=null)tv.setTypeface(font);card.addView(tv);
+            String[] lines=text.split("\n",2);
+            TextView tv=new TextView(this);tv.setText(lines[0]);tv.setTextColor(TXT);tv.setTextSize(17);
+            tv.setMaxLines(2); tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if(font!=null)tv.setTypeface(font,Typeface.BOLD);card.addView(tv);
+            if(lines.length>1&&!lines[1].trim().isEmpty()){
+                TextView body=new TextView(this);body.setText(lines[1].trim());
+                body.setTextColor(0xFFC7D2E6);body.setTextSize(16);body.setLineSpacing(0,1.6f);
+                body.setMaxLines(4);body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                if(font!=null)body.setTypeface(font);card.addView(body);
+            }
             TextView dt=new TextView(this);
-            dt.setText(new SimpleDateFormat("yyyy/MM/dd HH:mm",Locale.US).format(new Date(time)));
-            dt.setTextColor(MUT);dt.setTextSize(12);card.addView(dt);
+            dt.setText(jalaliDate(time));
+            dt.setTextColor(MUT);dt.setTextSize(13);dt.setPadding(0,dp(6),0,dp(8));
+            if(uiFont()!=null)dt.setTypeface(uiFont());card.addView(dt);
             LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
             row.addView(smallBtn(s("ارسال / نوت گوشی","Share / Notes"),v->share(text)));
             row.addView(smallBtn(s("کپی","Copy"),v->{
@@ -283,7 +396,7 @@ public class MainActivity extends Activity {
 
     Button smallBtn(String label,View.OnClickListener l){
         Button b=new Button(this);b.setText(label);b.setTextSize(13);
-        b.setBackground(round(0xFF1B2A47,14,0xFF2A3D63));b.setTextColor(ACC);b.setPadding(dp(6),dp(8),dp(6),dp(8));
+        b.setBackground(round(0xFF1F3157,14,0));b.setTextColor(ACC);b.setPadding(dp(6),dp(8),dp(6),dp(8));
         if(uiFont()!=null)b.setTypeface(uiFont());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
         lp.setMarginEnd(dp(6));b.setLayoutParams(lp);
