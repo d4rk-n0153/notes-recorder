@@ -1,9 +1,21 @@
 #!/bin/bash
 set -e
-SDK=${ANDROID_SDK_ROOT:-$HOME/workspace/android-sdk}
-BT=$SDK/build-tools/34.0.0
-NDK=$SDK/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin
-export JAVA_HOME=$SDK/jdk17 PATH=$SDK/jdk17/bin:$PATH
+SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/workspace/android-sdk}}
+if [ -d "$SDK/build-tools/34.0.0" ]; then BT=$SDK/build-tools/34.0.0;
+else BT=$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1); fi
+NDK_ROOT=${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-}}
+if [ -z "$NDK_ROOT" ]; then
+  if [ -d "$SDK/ndk/toolchains" ]; then NDK_ROOT=$SDK/ndk;
+  else NDK_ROOT=$SDK/ndk/$(ls "$SDK/ndk" | sort -V | tail -1); fi
+fi
+NDK=$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/javac" ]; then
+  export PATH=$JAVA_HOME/bin:$PATH
+elif [ -x "$SDK/jdk17/bin/javac" ]; then
+  export JAVA_HOME=$SDK/jdk17 PATH=$SDK/jdk17/bin:$PATH
+fi
+ANDROID_JAR=$SDK/platforms/android-34/android.jar
+[ -f "$ANDROID_JAR" ] || ANDROID_JAR=$SDK/platforms/$(ls "$SDK/platforms" | sort -V | tail -1)/android.jar
 cd "$(dirname "$0")"
 # Fetch TinyASR models if missing (not stored in git)
 HF=https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models
@@ -12,29 +24,42 @@ mkdir -p assets
 [ -f assets/silero_vad.onnx ] || { curl -fL "$HF/silero_vad.onnx.gz" -o assets/silero_vad.onnx.gz && gzip -df assets/silero_vad.onnx.gz; }
 [ -f assets/Vazirmatn.ttf ] || curl -fL "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" -o assets/Vazirmatn.ttf
 TINYASR=${TINYASR_DIR:-$HOME/workspace/tools/tinyasr}
-rm -rf build && mkdir -p build/classes build/dex lib/arm64-v8a
-# native
+for t in aarch64-linux-android armv7-linux-androideabi; do
+  [ -f "$TINYASR/target/$t/release/libtinyasr.a" ] || { echo "libtinyasr.a for $t not found under $TINYASR — build TinyASR first (see README)"; exit 1; }
+done
+rm -rf build lib && mkdir -p build/classes build/dex lib/arm64-v8a lib/armeabi-v7a
+# native (both ABIs)
 $NDK/aarch64-linux-android26-clang -O2 -fPIC -shared -I$TINYASR/include \
   jni/voicenote.c $TINYASR/target/aarch64-linux-android/release/libtinyasr.a \
   -o lib/arm64-v8a/libvoicenote.so -lm -ldl -llog
-$NDK/llvm-strip lib/arm64-v8a/libvoicenote.so
+$NDK/armv7a-linux-androideabi26-clang -O2 -fPIC -shared -I$TINYASR/include \
+  jni/voicenote.c $TINYASR/target/armv7-linux-androideabi/release/libtinyasr.a \
+  -o lib/armeabi-v7a/libvoicenote.so -lm -ldl -llog
+$NDK/llvm-strip lib/arm64-v8a/libvoicenote.so lib/armeabi-v7a/libvoicenote.so
 # java
-javac -encoding UTF-8 -source 17 -target 17 -classpath $SDK/platforms/android-34/android.jar \
+javac -encoding UTF-8 -source 17 -target 17 -classpath $ANDROID_JAR \
   -d build/classes $(find src -name '*.java')
-$BT/d8 --lib $SDK/platforms/android-34/android.jar --min-api 26 --output build/dex \
+$BT/d8 --lib $ANDROID_JAR --min-api 26 --output build/dex \
   $(find build/classes -name '*.class')
-# apk
-$BT/aapt2 link -o build/app-unsigned.apk -I $SDK/platforms/android-34/android.jar \
-  --manifest AndroidManifest.xml -A assets --min-sdk-version 26 --target-sdk-version 34
-cd build/dex && zip -q ../app-unsigned.apk classes.dex && cd ../..
-zip -q -r build/app-unsigned.apk lib
-$BT/zipalign -f -p 4 build/app-unsigned.apk build/app-aligned.apk
 if [ ! -f debug.keystore ]; then
   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 fi
-$BT/apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --out build/note-recorder.apk build/app-aligned.apk
-$BT/apksigner verify build/note-recorder.apk && echo SIGN_OK
-ls -lh build/note-recorder.apk
+# three APK variants: universal (both ABIs), arm64-v8a only, armeabi-v7a only
+make_apk() {  # $1 = output name, rest = lib dirs to include
+  local out=$1; shift
+  $BT/aapt2 link -o build/app-unsigned.apk -I $ANDROID_JAR \
+    --manifest AndroidManifest.xml -A assets --min-sdk-version 26 --target-sdk-version 34
+  (cd build/dex && zip -q ../app-unsigned.apk classes.dex)
+  zip -q -r build/app-unsigned.apk "$@"
+  $BT/zipalign -f -p 4 build/app-unsigned.apk build/app-aligned.apk
+  $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
+    --out "build/$out" build/app-aligned.apk
+  $BT/apksigner verify "build/$out" && echo "SIGN_OK $out"
+}
+make_apk note-recorder-universal.apk lib/arm64-v8a lib/armeabi-v7a
+make_apk note-recorder-arm64-v8a.apk lib/arm64-v8a
+make_apk note-recorder-armeabi-v7a.apk lib/armeabi-v7a
+cp build/note-recorder-universal.apk build/note-recorder.apk
+ls -lh build/note-recorder-*.apk

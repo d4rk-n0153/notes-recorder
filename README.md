@@ -17,7 +17,17 @@
 - ذخیره نوت داخل اپ: فهرست نوت‌ها، ویرایش و حذف
 - ارسال نوت با منوی اشتراک اندروید به اپ نوت گوشی یا مسنجرها، به‌علاوه دکمه کپی
 - رابط دوزبانه: فارسی راست‌به‌چپ با فونت وزیرمتن و انگلیسی چپ‌به‌راست، با دکمه تغییر زبان بالای صفحه؛ انتخاب زبان ذخیره می‌ماند
-- تم دارک، حداقل اندروید ۸، معماری arm64 (تقریباً همه گوشی‌های امروزی)
+- تم دارک، حداقل اندروید ۸، معماری‌های arm64-v8a و armeabi-v7a
+
+### دانلود و نصب (بدون ساخت از سورس)
+
+فایل نصب آماده را از بخش [Releases](https://github.com/d4rk-n0153/notes-recorder/releases) همین مخزن دانلود کن؛ هر نسخه سه فایل دارد:
+
+- **note-recorder-universal.apk** — هر دو معماری با هم؛ اگر نمی‌دانی گوشی‌ات کدام است، همین را بگیر.
+- **note-recorder-arm64-v8a.apk** — فقط گوشی‌های ۶۴بیتی (ARMv8)؛ تقریباً همه گوشی‌های امروزی.
+- **note-recorder-armeabi-v7a.apk** — فقط گوشی‌های قدیمی ۳۲بیتی (ARMv7).
+
+اگر هنوز ریلیزی منتشر نشده، از تب [Actions](https://github.com/d4rk-n0153/notes-recorder/actions) آخرین اجرای موفق «Build APK» را باز کن و فایل‌های APK را از بخش Artifacts دانلود کن (دانلود آرتیفکت نیاز به ورود به گیت‌هاب دارد).
 
 ### نصب فایل APK
 
@@ -43,15 +53,16 @@
 # ۱) TinyASR را برای اندروید بساز
 git clone https://github.com/dkaraush/tinyasr.git
 cd tinyasr
-rustup target add aarch64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi
 cargo build --release --features c-api --target aarch64-linux-android
+RUSTFLAGS="-C target-feature=+neon,+vfp3" cargo build --release --features c-api --target armv7-linux-androideabi
 cd ..
 
 # ۲) اپ را بساز (مدل‌ها خودکار از HuggingFace دانلود می‌شوند)
 git clone https://github.com/d4rk-n0153/notes-recorder.git
 cd notes-recorder
 TINYASR_DIR=../tinyasr ANDROID_SDK_ROOT=/path/to/android-sdk ./build.sh
-# خروجی: build/note-recorder.apk
+# خروجی‌ها: build/note-recorder-universal.apk و build/note-recorder-arm64-v8a.apk و build/note-recorder-armeabi-v7a.apk
 ```
 
 مدل فارسی (`fa.tzf`)، مدل تشخیص فعالیت صدا (`silero_vad.onnx`) و فونت وزیرمتن در گیت نیستند؛ `build.sh` آن‌ها را هنگام ساخت دانلود می‌کند، مدل‌ها از [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
@@ -75,7 +86,17 @@ An Android app that turns Persian speech into text, fully offline and on-device.
 - In-app notes: list, edit and delete
 - Share notes to your phone's Notes app or messengers via the Android share sheet, plus a copy button
 - Bilingual UI: Persian RTL with the Vazirmatn font and English LTR, switched with a language toggle at the top; your choice is remembered
-- Dark theme, Android 8+, arm64 (nearly all modern phones)
+- Dark theme, Android 8+, arm64-v8a and armeabi-v7a
+
+### Download and install (no building needed)
+
+Download a ready-to-install APK from this repository's [Releases](https://github.com/d4rk-n0153/notes-recorder/releases) page. Each release has three files:
+
+- **note-recorder-universal.apk** — both architectures in one file; if you are not sure which your phone needs, take this one.
+- **note-recorder-arm64-v8a.apk** — 64-bit phones only (ARMv8); nearly all modern phones.
+- **note-recorder-armeabi-v7a.apk** — older 32-bit phones only (ARMv7).
+
+If no release has been published yet, open the latest successful "Build APK" run in the [Actions](https://github.com/d4rk-n0153/notes-recorder/actions) tab and download the APKs from its Artifacts section (artifact downloads require being signed in to GitHub).
 
 ### Installing the APK
 
@@ -101,15 +122,16 @@ Prerequisites: JDK 17, Android SDK (platform 34, build-tools 34.0.0), NDK, Rust 
 # 1) Build TinyASR for Android
 git clone https://github.com/dkaraush/tinyasr.git
 cd tinyasr
-rustup target add aarch64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi
 cargo build --release --features c-api --target aarch64-linux-android
+RUSTFLAGS="-C target-feature=+neon,+vfp3" cargo build --release --features c-api --target armv7-linux-androideabi
 cd ..
 
 # 2) Build the app (models are downloaded automatically from HuggingFace)
 git clone https://github.com/d4rk-n0153/notes-recorder.git
 cd notes-recorder
 TINYASR_DIR=../tinyasr ANDROID_SDK_ROOT=/path/to/android-sdk ./build.sh
-# output: build/note-recorder.apk
+# outputs: build/note-recorder-universal.apk, build/note-recorder-arm64-v8a.apk, build/note-recorder-armeabi-v7a.apk
 ```
 
 The Persian model (`fa.tzf`), the voice-activity model (`silero_vad.onnx`) and the Vazirmatn font are not in git; `build.sh` downloads them at build time, models from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
