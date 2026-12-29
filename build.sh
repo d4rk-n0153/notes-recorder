@@ -31,14 +31,16 @@ if [ ! -f build-deps/onnxruntime/classes.jar ]; then
   curl -fL "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VER/onnxruntime-android-$ORT_VER.aar" -o build-deps/ort.aar
   (cd build-deps/onnxruntime && unzip -oq ../ort.aar classes.jar 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*')
 fi
-# ML Kit Translate deps (AAR/JAR from Google Maven, no Gradle)
-if [ ! -f build-deps/mlkit/packages.txt ]; then python3 tools/fetch_mlkit.py; fi
+# ML Kit Translate deps (AAR/JAR from Google Maven, no Gradle).
+# Always re-run: it regenerates build/AndroidManifest.xml from the source
+# manifest, so version bumps and merge fixes can never go stale.
+python3 tools/fetch_mlkit.py
 [ -f assets/Vazirmatn.ttf ] || curl -fL "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" -o assets/Vazirmatn.ttf
 TINYASR=${TINYASR_DIR:-$HOME/workspace/tools/tinyasr}
 for t in aarch64-linux-android armv7-linux-androideabi; do
   [ -f "$TINYASR/target/$t/release/libtinyasr.a" ] || { echo "libtinyasr.a for $t not found under $TINYASR — build TinyASR first (see README)"; exit 1; }
 done
-cp build/AndroidManifest.xml /tmp/nr-manifest.xml 2>/dev/null || python3 tools/fetch_mlkit.py && cp build/AndroidManifest.xml /tmp/nr-manifest.xml
+cp build/AndroidManifest.xml /tmp/nr-manifest.xml
 rm -rf build lib && mkdir -p build && cp /tmp/nr-manifest.xml build/AndroidManifest.xml
 mkdir -p build/classes build/dex lib/arm64-v8a lib/armeabi-v7a
 # native (both ABIs)
@@ -51,6 +53,10 @@ $NDK/armv7a-linux-androideabi26-clang -O2 -fPIC -shared -I$TINYASR/include \
 $NDK/llvm-strip lib/arm64-v8a/libvoicenote.so lib/armeabi-v7a/libvoicenote.so
 cp build-deps/onnxruntime/jni/arm64-v8a/libonnxruntime*.so lib/arm64-v8a/
 cp build-deps/onnxruntime/jni/armeabi-v7a/libonnxruntime*.so lib/armeabi-v7a/
+# ML Kit native libs (libtranslate_jni.so etc.) extracted from the AARs
+cp build-deps/mlkit/jni/arm64-v8a/*.so lib/arm64-v8a/ 2>/dev/null || true
+cp build-deps/mlkit/jni/armeabi-v7a/*.so lib/armeabi-v7a/ 2>/dev/null || true
+ls lib/arm64-v8a/libtranslate_jni.so lib/armeabi-v7a/libtranslate_jni.so
 # java
 MLKIT_CP=$(ls build-deps/mlkit/jars/*.jar | tr '\n' ':')
 # compile library resources + generate R classes

@@ -304,12 +304,12 @@ public class MainActivity extends Activity {
         try{
             String a=copyAsset("fa.tzf"), v=copyAsset("silero_vad.onnx");
             String r=asr.nativeInit(a,v);
-            try{ diarizer=new Diarizer(copyAsset("campplus.onnx")); }catch(Exception ignored){ diarizer=null; }
+            try{ diarizer=new Diarizer(copyAsset("campplus.onnx")); }catch(Throwable ignored){ diarizer=null; }
             runOnUiThread(()->{
                 if("ok".equals(r)){ready=true;setStatus(1);if(recBtn!=null)recBtn.setEnabled(true); if(fileBtn!=null)fileBtn.setEnabled(!fileBusy);}
                 else{statusExtra=r;setStatus(6);}
             });
-        }catch(Exception e){ runOnUiThread(()->{statusExtra=e.getMessage();setStatus(6);}); }
+        }catch(Throwable e){ runOnUiThread(()->{statusExtra=e.getMessage();setStatus(6);}); }
     }
 
     String copyAsset(String name)throws Exception{
@@ -901,7 +901,7 @@ public class MainActivity extends Activity {
                 if(tr!=null&&!tr.trim().isEmpty())out.append("\n🌐 ").append(tr.trim());
             }
             return out.toString();
-        }catch(Exception e){
+        }catch(Throwable e){
             runOnUiThread(()->Toast.makeText(this,s("ترجمه انجام نشد: ","Translation failed: ")+e.getMessage(),Toast.LENGTH_LONG).show());
             return text;
         }
@@ -943,7 +943,7 @@ public class MainActivity extends Activity {
                         translator.ensureModel("en");
                         runOnUiThread(()->{dl.dismiss();
                             Toast.makeText(this,s("مدل زبان آماده شد ✓ ترجمه آفلاین است","Language model ready ✓ offline now"),Toast.LENGTH_LONG).show();});
-                    }catch(Exception e){
+                    }catch(Throwable e){
                         runOnUiThread(()->{dl.dismiss();
                             Toast.makeText(this,s("دانلود مدل نشد (اینترنت؟): ","Model download failed: ")+e.getMessage(),Toast.LENGTH_LONG).show();});
                     }

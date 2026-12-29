@@ -33,7 +33,7 @@ public class Translator {
             Set<TranslateRemoteModel> models=Tasks.await(RemoteModelManager.getInstance()
                 .getDownloadedModels(TranslateRemoteModel.class));
             for(TranslateRemoteModel m:models) if(m.getLanguage().equals(lang))return true;
-        }catch(Exception ignored){}
+        }catch(Throwable ignored){}
         return false;
     }
     String translate(String from,String to,String text)throws Exception{

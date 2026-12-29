@@ -36,12 +36,22 @@ def resolve(g,a,v):
         dv=t('version')
         if not dv or dv.startswith('${') or dv.startswith('['): continue
         if not excluded(t('artifactId')): resolve(t('groupId'),t('artifactId'),dv)
-EXCLUDE={"appcompat","appcompat-resources","fragment","emoji2","emoji2-views-helper","rxjava","reactor-core","jna","jna-platform","guava","failureaccess","slf4j-api","reactive-streams"}
+EXCLUDE={"appcompat","appcompat-resources","emoji2","emoji2-views-helper","rxjava","reactor-core","jna","jna-platform","guava","failureaccess","slf4j-api","reactive-streams"}
 def excluded(a): return a in EXCLUDE or a.startswith("kotlinx-coroutines-") and a not in ("kotlinx-coroutines-android","kotlinx-coroutines-core","kotlinx-coroutines-core-jvm")
 resolve("com.google.mlkit","translate","17.0.3")
+# genuinely referenced at runtime but not pulled by the POM walk above:
+# okio (OkHttp in transport-backend-cct), fragment + activity-result
+# (play-services-base). Missing classes crash ML Kit init at launch.
+resolve("com.squareup.okio","okio","1.6.0")
+resolve("androidx.fragment","fragment","1.3.6")
+resolve("androidx.activity","activity","1.6.0")
 print("deps:",len(resolved))
-os.makedirs(os.path.join(OUT,"jars"),exist_ok=True)
-os.makedirs(os.path.join(OUT,"res"),exist_ok=True)
+# start from clean extraction dirs so stale jars/res/native libs from an
+# older dependency set never leak into the APK (AAR/JAR cache is kept)
+import shutil
+for sub in ("jars","res","jni"):
+    shutil.rmtree(os.path.join(OUT,sub),ignore_errors=True)
+    os.makedirs(os.path.join(OUT,sub),exist_ok=True)
 manifests=[]; packages=[]
 for (g,a),v in sorted(resolved.items()):
     base=f"{g.replace('.','/')}/{a}/{v}/{a}-{v}"
@@ -67,26 +77,48 @@ for (g,a),v in sorted(resolved.items()):
             if n.startswith("res/") and not n.endswith("/"):
                 p=os.path.join(OUT,"res",a,n[4:]); os.makedirs(os.path.dirname(p),exist_ok=True)
                 open(p,"wb").write(z.read(n))
+            if n.startswith("jni/") and n.endswith(".so"):
+                # native libs (e.g. libtranslate_jni.so) must ship in the APK,
+                # otherwise first ML Kit use dies with UnsatisfiedLinkError
+                p=os.path.join(OUT,"jni",n[4:]); os.makedirs(os.path.dirname(p),exist_ok=True)
+                open(p,"wb").write(z.read(n))
         if "AndroidManifest.xml" in names:
             manifests.append(z.read("AndroidManifest.xml"))
     print(g,a,v,ext)
 # merge manifests
+# Library manifests use the ${applicationId} placeholder; it must be
+# replaced with the app package or providers/permissions break at launch.
+APP_ID="ir.ali.voicenote"
 app=ET.parse(os.path.join(ROOT,"AndroidManifest.xml")); aroot=app.getroot()
 app_el=aroot.find("application")
-seen=set()
+def fix(el):
+    for k,v in list(el.attrib.items()):
+        if "${applicationId}" in v: el.set(k,v.replace("${applicationId}",APP_ID))
+    for c in el: fix(c)
+def comp_key(el): return (el.tag,el.get(NS+"name"))
+def merge_into(parent,el):
+    # same tag+android:name components (e.g. MlKitComponentDiscoveryService
+    # declared by several AARs) must become ONE element with combined
+    # meta-data/children; duplicates make Android drop one registrar.
+    key=comp_key(el)
+    for old in parent:
+        if comp_key(old)==key and key[1] is not None:
+            have={comp_key(c) for c in old}
+            for c in el:
+                if comp_key(c) not in have: old.append(c); have.add(comp_key(c))
+            return
+    parent.append(el)
 for m in manifests:
     try: r=ET.fromstring(m)
     except Exception: continue
     pkg=r.get("package")
     if pkg: packages.append(pkg)
     for child in r:
+        fix(child)
         if child.tag=="application":
-            for c in child:
-                key=ET.tostring(c)
-                if key not in seen: seen.add(key); app_el.append(c)
+            for c in child: merge_into(app_el,c)
         elif child.tag in ("uses-permission","uses-feature","permission","queries"):
-            key=ET.tostring(child)
-            if key not in seen: seen.add(key); aroot.append(child)
+            merge_into(aroot,child)
 os.makedirs(os.path.join(ROOT,"build"),exist_ok=True)
 app.write(os.path.join(ROOT,"build","AndroidManifest.xml"),xml_declaration=True,encoding="utf-8")
 open(os.path.join(OUT,"packages.txt"),"w").write(":".join(sorted(set(packages))))
