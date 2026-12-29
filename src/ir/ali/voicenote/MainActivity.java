@@ -91,10 +91,10 @@ public class MainActivity extends Activity {
         frame.setBackground(grad(0xFF0B1220,0xFF101B31,0));
         frame.setLayoutDirection(dir);
         ScrollView sv=new ScrollView(this);
-        sv.setLayoutDirection(dir);
+        sv.setLayoutDirection(dir); sv.setFillViewport(true); sv.setClipToPadding(false);
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(dir);
-        root.setPadding(dp(20),dp(28),dp(20),dp(20));
+        root.setPadding(dp(20),dp(28),dp(20),dp(40));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(dir); header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=new TextView(this); title.setText(s("نوت ریکوردر","Note Recorder"));
@@ -128,20 +128,20 @@ public class MainActivity extends Activity {
         LinearLayout bar=new LinearLayout(this); bar.setOrientation(LinearLayout.VERTICAL);
         bar.setLayoutDirection(dir);
         bar.setBackground(round(0xF2131E33,28,0));
-        bar.setPadding(dp(20),dp(14),dp(20),dp(22));
+        bar.setPadding(dp(20),dp(10),dp(20),dp(16));
         bar.setElevation(dp(16));
         liveText=new TextView(this);
         liveText.setText(liveDisplay.isEmpty()?s("متن زنده هنگام ضبط اینجا میاد…","Live text will appear here while recording…"):liveDisplay);
         liveText.setTextColor(liveDisplay.isEmpty()?MUT:TXT); liveText.setTextSize(16);
-        liveText.setLineSpacing(0,1.5f); liveText.setMaxLines(4);
+        liveText.setLineSpacing(0,1.4f); liveText.setMaxLines(3);
         liveText.setEllipsize(android.text.TextUtils.TruncateAt.START);
         liveText.setGravity(Gravity.TOP);
         if(font!=null)liveText.setTypeface(font);
-        LinearLayout.LayoutParams ltp=new LinearLayout.LayoutParams(-1,dp(96));
+        LinearLayout.LayoutParams ltp=new LinearLayout.LayoutParams(-1,dp(64));
         ltp.bottomMargin=dp(6); liveText.setLayoutParams(ltp);
         bar.addView(liveText);
         wave=new WaveformView(this);
-        wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
+        wave.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(34)));
         bar.addView(wave);
         timer=new TextView(this); timer.setText(faDigits("00:00"));
         timer.setTextColor(recording?DANGER:MUT); timer.setTextSize(15);
@@ -490,7 +490,7 @@ public class MainActivity extends Activity {
             String text=note.optString("text","");
             long time=note.optLong("time",0);
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(round(0xFF182642,20,0));card.setPadding(dp(18),dp(16),dp(18),dp(12));card.setElevation(dp(3));
+            card.setBackground(round(0xFF182642,20,0));card.setPadding(dp(18),dp(16),dp(18),dp(16));card.setElevation(dp(3));
             LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,-2);
             clp.bottomMargin=dp(14);card.setLayoutParams(clp);
             String[] lines=text.split("\n",2);
@@ -508,14 +508,17 @@ public class MainActivity extends Activity {
             dt.setTextColor(MUT);dt.setTextSize(13);dt.setPadding(0,dp(6),0,dp(8));
             if(uiFont()!=null)dt.setTypeface(uiFont());card.addView(dt);
             LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
-            row.addView(smallBtn(s("ارسال / نوت گوشی","Share / Notes"),v->share(text)));
-            row.addView(smallBtn(s("کپی","Copy"),v->{
+            row.setLayoutDirection(en?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_RTL);
+            LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,dp(50));
+            rlp.topMargin=dp(4);row.setLayoutParams(rlp);
+            row.addView(smallBtn(s("📤 ارسال","📤 Share"),ACC,v->share(text)));
+            row.addView(smallBtn(s("📋 کپی","📋 Copy"),ACC,v->{
                 ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(ClipData.newPlainText("note",text));
                 Toast.makeText(this,s("کپی شد","Copied"),Toast.LENGTH_SHORT).show();
             }));
-            row.addView(smallBtn(s("ویرایش","Edit"),v->editNote(idx,text)));
-            row.addView(smallBtn(s("حذف","Delete"),v->{
+            row.addView(smallBtn(s("✏️ ویرایش","✏️ Edit"),ACC,v->editNote(idx,text)));
+            row.addView(smallBtn(s("🗑 حذف","🗑 Delete"),DANGER,v->{
                 new AlertDialog.Builder(this).setTitle(s("حذف نوت؟","Delete note?"))
                     .setPositiveButton(s("حذف","Delete"),(d,w)->{
                         JSONArray nn=new JSONArray();
@@ -528,11 +531,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    Button smallBtn(String label,View.OnClickListener l){
-        Button b=new Button(this);b.setText(label);b.setTextSize(13);
-        b.setBackground(round(0xFF1F3157,14,0));b.setTextColor(ACC);b.setPadding(dp(6),dp(8),dp(6),dp(8));
-        if(uiFont()!=null)b.setTypeface(uiFont());
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
+    Button smallBtn(String label,int color,View.OnClickListener l){
+        Button b=new Button(this);b.setText(label);b.setTextSize(14);
+        b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
+        b.setBackground(round(0xFF24365E,14,0));b.setTextColor(color);b.setPadding(dp(4),dp(8),dp(4),dp(8));
+        if(uiFont()!=null)b.setTypeface(uiFont(),Typeface.BOLD); else b.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(50),1f);
         lp.setMarginEnd(dp(6));b.setLayoutParams(lp);
         b.setOnClickListener(l);return b;
     }
@@ -564,6 +569,7 @@ public class MainActivity extends Activity {
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("audio/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","application/ogg","audio/ogg"});
         try{startActivityForResult(i,2);}catch(Exception e){statusExtra=e.getMessage();setStatus(6);}
     }
 
@@ -578,10 +584,9 @@ public class MainActivity extends Activity {
             prog.setTitle(s("تبدیل فایل صوتی","Transcribe audio file"));
             prog.setMessage(s("در حال خواندن فایل…","Reading file…"));
             prog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-            prog.setMax(100); prog.setCancelable(true);
-            prog.setCanceledOnTouchOutside(true);
-            prog.setOnCancelListener(d->{fileCancel=true;setStatus(9);});
-            prog.setButton(DialogInterface.BUTTON_NEGATIVE,s("لغو","Cancel"),(d,w)->{fileCancel=true;setStatus(9);d.dismiss();});
+            prog.setMax(100); prog.setCancelable(false);
+            prog.setCanceledOnTouchOutside(false);
+            prog.setButton(DialogInterface.BUTTON_NEGATIVE,s("لغو","Cancel"),(d,w)->{fileCancel=true;setStatus(9);});
             prog.show();
             setStatus(7);
             new Thread(()->transcribeFile(uri)).start();
@@ -596,14 +601,21 @@ public class MainActivity extends Activity {
         });
     }
 
-    void fileDone(String text,int errState){
+    void fileDone(String text,int errState){fileDone(text,errState,null);}
+    void fileDone(String text,int errState,String errMsg){
         runOnUiThread(()->{
             fileBusy=false;
             if(prog!=null&&prog.isShowing())prog.dismiss();
             if(fileBtn!=null)fileBtn.setEnabled(ready);
             if(recBtn!=null)recBtn.setEnabled(ready);
-            if(errState!=0){setStatus(errState);return;}
-            if(text==null||text.trim().isEmpty()){setStatus(4);return;}
+            if(errState!=0){
+                if(errMsg!=null&&!errMsg.isEmpty()){statusExtra=errMsg;setStatus(6);
+                    Toast.makeText(this,s("خطای تبدیل فایل: ","File transcription error: ")+errMsg,Toast.LENGTH_LONG).show();}
+                else setStatus(errState);
+                return;}
+            if(text==null||text.trim().isEmpty()){setStatus(4);
+                Toast.makeText(this,s("از این فایل متنی درنیامد؛ فایل دیگری را امتحان کن.","No text came from this file; try another file."),Toast.LENGTH_LONG).show();
+                return;}
             try{
                 JSONObject note=new JSONObject();
                 note.put("text",text.trim());
@@ -620,14 +632,19 @@ public class MainActivity extends Activity {
         try{
             audio=decodeTo16kMono(uri);
         }catch(Exception e){
-            fileDone(null,fileCancel?9:8); return;
+            fileDone(null,fileCancel?9:8,fileCancel?null:(e.getMessage()!=null?e.getMessage():e.toString())); return;
         }
         if(fileCancel){fileDone(null,9);return;}
         if(audio==null||audio.length<1600){fileDone(null,8);return;}
         // یک‌جا بده به TinyASR؛ خودش فایل بلند را مدیریت می‌کند.
         // برش‌های ۶۰ثانیه‌ای قبلی کلمات روی مرز برش را خراب/حذف می‌کرد.
         fileProgress(55,s("در حال تبدیل متن…","Transcribing…"));
-        String text=parseText(asr.nativeTranscribe(audio)).trim();
+        try{asr.nativeLiveFinish();}catch(Exception ignored){} // جلسه زنده باز نماند
+        String raw;
+        try{raw=asr.nativeTranscribe(audio);}
+        catch(Exception e){fileDone(null,8,e.getMessage()!=null?e.getMessage():e.toString());return;}
+        if(raw!=null&&raw.startsWith("ERR:")){fileDone(null,8,raw.substring(4));return;}
+        String text=parseText(raw).trim();
         if(fileCancel){fileDone(null,9);return;}
         fileProgress(100,s("در حال تبدیل متن…","Transcribing…"));
         fileDone(text,0);
@@ -656,8 +673,11 @@ public class MainActivity extends Activity {
         MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
         boolean inputDone=false, outputDone=false;
         long lastPct=-1;
+        long lastProgress=System.currentTimeMillis();
         while(!outputDone){
             if(fileCancel){codec.stop();codec.release();ex.release();throw new Exception("cancelled");}
+            if(System.currentTimeMillis()-lastProgress>20000){codec.stop();codec.release();ex.release();
+                throw new Exception(s("خواندن فایل گیر کرد (قالب پشتیبانی نمی‌شود؟)","Reading the file stalled (unsupported format?)"));}
             if(!inputDone){
                 int inIdx=codec.dequeueInputBuffer(10000);
                 if(inIdx>=0){
@@ -668,7 +688,7 @@ public class MainActivity extends Activity {
                         inputDone=true;
                     }else{
                         codec.queueInputBuffer(inIdx,0,size,ex.getSampleTime(),0);
-                        ex.advance();
+                        ex.advance(); lastProgress=System.currentTimeMillis();
                     }
                 }
             }
@@ -743,7 +763,7 @@ public class MainActivity extends Activity {
                         if(pct!=lastPct){lastPct=pct;fileProgress((int)pct,s("در حال خواندن فایل…","Reading file…"));}
                     }
                 }
-                codec.releaseOutputBuffer(outIdx,false);
+                codec.releaseOutputBuffer(outIdx,false); lastProgress=System.currentTimeMillis();
                 if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)outputDone=true;
             }
         }

@@ -16,12 +16,12 @@ JNIEXPORT jstring JNICALL Java_ir_ali_voicenote_Asr_nativeInit(JNIEnv*e,jobject 
  return (*e)->NewStringUTF(e,"ok");
 }
 JNIEXPORT jstring JNICALL Java_ir_ali_voicenote_Asr_nativeTranscribe(JNIEnv*e,jobject thiz,jfloatArray audio){
- if(!g) return (*e)->NewStringUTF(e,"");
+ if(!g) return (*e)->NewStringUTF(e,"ERR:model not loaded");
  jsize n=(*e)->GetArrayLength(e,audio);
  float*buf=(*e)->GetFloatArrayElements(e,audio,NULL);
  char err[512]={0};
  tinyasr_file*f=tinyasr_file_new(g,"fa",0,err,sizeof err);
- if(!f){(*e)->ReleaseFloatArrayElements(e,audio,buf,JNI_ABORT);return (*e)->NewStringUTF(e,"");}
+ if(!f){(*e)->ReleaseFloatArrayElements(e,audio,buf,JNI_ABORT);char m[600];snprintf(m,sizeof m,"ERR:%s",err[0]?err:"file session failed");return (*e)->NewStringUTF(e,m);}
  size_t cap=1<<16,len=0; char*out=malloc(cap); out[0]=0;
  for(jsize i=0;i<n;i+=16000){
    jsize chunk=n-i>16000?16000:n-i;
