@@ -74,28 +74,42 @@ javac -encoding UTF-8 -source 17 -target 17 -classpath $ANDROID_JAR:build-deps/o
 $BT/d8 --lib $ANDROID_JAR --min-api 26 --output build/dex \
   $(find build/classes -name '*.class') build-deps/onnxruntime/classes.jar build-deps/mlkit/jars/*.jar
 if [ -n "$KEYSTORE_BASE64" ]; then
+  # Release signing: passwords must come from the environment (CI secrets).
+  # No hardcoded fallback here — fail loudly instead of signing wrong.
+  if [ -z "$KEYSTORE_PASSWORD" ]; then
+    echo "ERROR: KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is not." >&2
+    echo "Add KEYSTORE_PASSWORD (and KEY_PASSWORD if it differs) as CI secrets" >&2
+    echo "with the current release keystore password, then rebuild." >&2
+    exit 1
+  fi
+  KS_PASS=$KEYSTORE_PASSWORD
+  KEY_PASS=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
   printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
   KS=release.keystore
 elif [ -f debug.keystore ]; then
   KS=debug.keystore
+  KS_PASS=${KEYSTORE_PASSWORD:-android}
+  KEY_PASS=${KEY_PASSWORD:-android}
 else
   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
   KS=debug.keystore
+  KS_PASS=android
+  KEY_PASS=android
 fi
 # three APK variants: universal (both ABIs), arm64-v8a only, armeabi-v7a only
 make_apk() {  # $1 = output name, rest = lib dirs to include
   local out=$1; shift
   rm -rf build/assets && mkdir -p build/assets
-  for f in assets/*; do [ "$(basename $f)" = argos ] || cp -r "$f" build/assets/; done
+  cp -r assets/* build/assets/
   $BT/aapt2 link -o build/app-unsigned.apk -I $ANDROID_JAR \
     --manifest build/AndroidManifest.xml -A build/assets --min-sdk-version 26 --target-sdk-version 34 \
     build/res-compiled/app.zip $RES_ZIPS
   (cd build/dex && zip -q ../app-unsigned.apk classes*.dex)
   zip -q -r build/app-unsigned.apk "$@"
   $BT/zipalign -f -p 4 build/app-unsigned.apk build/app-aligned.apk
-  $BT/apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+  $BT/apksigner sign --ks "$KS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" \
     --out "build/$out" build/app-aligned.apk
   $BT/apksigner verify "build/$out" && echo "SIGN_OK $out"
 }

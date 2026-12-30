@@ -69,6 +69,8 @@ TINYASR_DIR=../tinyasr ANDROID_SDK_ROOT=/path/to/android-sdk ./build.sh
 
 مدل فارسی (`fa.tzf`)، مدل تشخیص فعالیت صدا (`silero_vad.onnx`) و فونت وزیرمتن در گیت نیستند؛ `build.sh` آن‌ها را هنگام ساخت دانلود می‌کند، مدل‌ها از [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
 
+امضای انتشار: اگر `KEYSTORE_BASE64` تنظیم شده باشد، رمز کلید باید از متغیر محیطی `KEYSTORE_PASSWORD` (و در صورت تفاوت، `KEY_PASSWORD`) بیاید؛ در ساخت خودکار این‌ها سکرت‌های گیت‌هاب‌اند و بدون آن‌ها ساخت با خطای واضح متوقف می‌شود. پشتیبان‌گیری خودکار اندروید برای این برنامه خاموش است تا نوت‌ها وارد پشتیبان ابری نشوند.
+
 ### مجوز و انتساب
 
 GPL-3.0-or-later — نگاه کن به [LICENSE](LICENSE). موتور تشخیص گفتار و مدل‌ها از پروژه TinyASR هستند: کد از [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) و مدل‌ها از [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)، هر دو با مجوز GPL-3.0-or-later. تشخیص فعالیت صدا با Silero VAD (مجوز MIT) و فونت وزیرمتن (مجوز OFL) انجام می‌شود.
@@ -137,6 +139,8 @@ TINYASR_DIR=../tinyasr ANDROID_SDK_ROOT=/path/to/android-sdk ./build.sh
 ```
 
 The Persian model (`fa.tzf`), the voice-activity model (`silero_vad.onnx`) and the Vazirmatn font are not in git; `build.sh` downloads them at build time, models from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
+
+Release signing: when `KEYSTORE_BASE64` is set, the keystore password must come from the `KEYSTORE_PASSWORD` environment variable (and `KEY_PASSWORD` if it differs); in CI these are GitHub secrets, and the build fails loudly without them. Android auto-backup is disabled for this app so notes never enter cloud backup.
 
 ### License and attribution
 
