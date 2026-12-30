@@ -62,7 +62,91 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zip > /dev/null
-          TINYASR_DIR="$RUNNER_TEMP/tinyasr" ./build.sh
+          TINYASR_DIR="$RUNNER_TEMP/tinyasr" bash build.sh
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: note-recorder-apks
+          path: |
+            build/note-recorder-universal.apk
+            build/note-recorder-arm64-v8a.apk
+            build/note-recorder-armeabi-v7a.apk
+
+      - name: Create GitHub Release with APKs (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/note-recorder-universal.apk
+            build/note-recorder-arm64-v8a.apk
+            build/note-recorder-armeabi-v7a.apk
+          generate_release_notes: true
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android platform, build-tools and NDK
+        run: |
+          # ubuntu runner already ships the Android SDK; android-actions/setup-android
+          # was failing, so use the preinstalled sdkmanager directly.
+          SDKMANAGER=$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -1)
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache TinyASR models
+        uses: actions/cache@v4
+        with:
+          path: assets
+          key: tinyasr-models-v1
+
+      - name: Build TinyASR for Android (arm64 + armv7)
+        run: |
+          git clone --depth 1 https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          NDK_BIN="$ANDROID_SDK_ROOT/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cd "$RUNNER_TEMP/tinyasr"
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android26-clang" \
+          CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android26-clang" \
+            cargo build --release --features c-api --target aarch64-linux-android
+          RUSTFLAGS="-C target-feature=+neon,+vfp3" \
+          CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi26-clang" \
+          CC_armv7_linux_androideabi="$NDK_BIN/armv7a-linux-androideabi26-clang" \
+            cargo build --release --features c-api --target armv7-linux-androideabi
+
+      - name: Build APKs (universal, arm64-v8a, armeabi-v7a)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zip > /dev/null
+          TINYASR_DIR="$RUNNER_TEMP/tinyasr" bash build.sh
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
