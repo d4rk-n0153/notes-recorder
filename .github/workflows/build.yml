@@ -22,12 +22,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android platform, build-tools and NDK
         run: |
-          SDKMANAGER=$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -1)
-          echo "Using $SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -56,9 +57,11 @@ jobs:
       - name: Build APKs (universal, arm64-v8a, armeabi-v7a)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zip > /dev/null
-          TINYASR_DIR="$RUNNER_TEMP/tinyasr" bash build.sh
+          TINYASR_DIR="$RUNNER_TEMP/tinyasr" ./build.sh
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
@@ -69,15 +72,10 @@ jobs:
             build/note-recorder-arm64-v8a.apk
             build/note-recorder-armeabi-v7a.apk
 
-      - name: Get app version
-        id: version
-        run: echo "version=$(grep -o 'versionName=\"[^\"]*\"' AndroidManifest.xml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Create GitHub Release with APKs
+      - name: Create GitHub Release with APKs (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
-          name: Note Recorder v${{ steps.version.outputs.version }}
           files: |
             build/note-recorder-universal.apk
             build/note-recorder-arm64-v8a.apk
